@@ -3,6 +3,8 @@ import { computed, onMounted, onUnmounted } from 'vue'
 import { useAppFacade } from './app/facade/useAppFacade'
 import { useAppBootstrap } from './app/useAppBootstrap'
 import { useAppRuntime } from './app/runtime'
+import AppTooltip from './components/AppTooltip.vue'
+import CategoryList from './components/CategoryList.vue'
 import ConfirmDialog from './components/ConfirmDialog.vue'
 import GlobalSearchDialog from './components/GlobalSearchDialog.vue'
 import PomodoroView from './components/PomodoroView.vue'
@@ -10,9 +12,13 @@ import SettingsPanel from './components/SettingsPanel.vue'
 import ToastMessage from './components/ToastMessage.vue'
 import TodoList from './components/TodoList.vue'
 import { useHotkeys } from './composables/useHotkeys'
-import ActivityBar from './layout/ActivityBar.vue'
+import { useSidebarResize } from './composables/useSidebarResize'
 import TitleBar from './layout/TitleBar.vue'
-import { MIN_MAIN_WINDOW_WIDTH } from '../../shared/constants/layout'
+import {
+  MIN_MAIN_WINDOW_WIDTH,
+  MIN_SIDEBAR_WIDTH,
+  MIN_TODO_WIDTH
+} from '../../shared/constants/layout'
 import { useAppSessionStore } from './store/appSession'
 import { useGlobalSearchStore } from './store/globalSearch'
 import { usePomodoroStore } from './store/pomodoro'
@@ -48,6 +54,7 @@ const INTERACTIVE_FOCUS_SELECTOR = [
 
 useAppBootstrap()
 useHotkeys()
+const { sidebarWidth, startResize } = useSidebarResize()
 
 const currentMainView = computed(() => appSessionStore.currentMainView)
 
@@ -142,13 +149,23 @@ onUnmounted(() => {
 
 <template>
   <div class="app-container">
-    <TitleBar @close-request="handleCloseRequest" />
-    <div class="app-content" :style="{ minWidth: `${MIN_MAIN_WINDOW_WIDTH}px` }">
-      <ActivityBar />
-      <TodoList v-if="currentMainView === 'tasks'" />
-      <PomodoroView v-else-if="currentMainView === 'pomodoro'" />
-      <SettingsPanel v-else-if="currentMainView === 'settings'" />
+    <div class="app-shell" :style="{ minWidth: `${MIN_MAIN_WINDOW_WIDTH}px` }">
+      <CategoryList
+        class="app-shell__sidebar"
+        :style="{ width: `${sidebarWidth}px`, minWidth: `${MIN_SIDEBAR_WIDTH}px` }"
+      />
+      <div
+        class="app-shell__resizer"
+        :style="{ left: `${sidebarWidth}px` }"
+        @mousedown="startResize"
+      ></div>
+      <main class="app-shell__main" :style="{ minWidth: `${MIN_TODO_WIDTH}px` }">
+        <TodoList v-if="currentMainView === 'tasks'" />
+        <PomodoroView v-else-if="currentMainView === 'pomodoro'" />
+        <SettingsPanel v-else-if="currentMainView === 'settings'" />
+      </main>
     </div>
+    <TitleBar @close-request="handleCloseRequest" />
     <ConfirmDialog
       :visible="current !== null"
       :message="current?.message ?? ''"
@@ -157,6 +174,7 @@ onUnmounted(() => {
     />
     <GlobalSearchDialog />
     <ToastMessage />
+    <AppTooltip />
   </div>
 </template>
 
@@ -164,16 +182,59 @@ onUnmounted(() => {
 @use './styles/variables' as *;
 
 .app-container {
+  position: relative;
   display: flex;
   flex-direction: column;
   height: 100vh;
-  background: $bg-deep;
+  background: $bg-primary;
   color: $text-primary;
 }
 
-.app-content {
+.app-shell {
+  position: relative;
   display: flex;
   flex: 1;
+  height: 100%;
   overflow: hidden;
+}
+
+.app-shell__sidebar {
+  height: 100%;
+  flex-shrink: 0;
+}
+
+.app-shell__resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 10px;
+  cursor: col-resize;
+  background: transparent;
+  z-index: 99;
+  transform: translateX(-50%);
+
+  &::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 50%;
+    width: 1px;
+    background: transparent;
+    transition: background-color $transition-normal;
+  }
+
+  &:hover::after {
+    background: rgba(24, 24, 27, 0.22);
+  }
+}
+
+.app-shell__main {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  overflow: hidden;
+  background: $bg-primary;
 }
 </style>

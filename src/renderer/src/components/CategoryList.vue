@@ -1,12 +1,27 @@
 <script setup lang="ts">
-import { computed, markRaw, nextTick, ref, watch, type ComponentPublicInstance } from 'vue'
+import {
+  computed,
+  markRaw,
+  nextTick,
+  onMounted,
+  onUnmounted,
+  ref,
+  watch,
+  type ComponentPublicInstance
+} from 'vue'
+import { storeToRefs } from 'pinia'
 import draggable from 'vuedraggable'
-import { Archive, Inbox, ListTodo } from 'lucide-vue-next'
-import type { Category } from '../../../shared/types/models'
+import { Archive, Clock3, Inbox, ListTodo, Plus, Search, Settings } from 'lucide-vue-next'
+import type { Category, CodexControlStatusEvent } from '../../../shared/types/models'
 import { useAppFacade } from '../app/facade/useAppFacade'
 import { useAppRuntime } from '../app/runtime'
 import { useContextMenu } from '../composables/useContextMenu'
+import { useHotkeys } from '../composables/useHotkeys'
 import { useTaskMoveDrag } from '../composables/useTaskMoveDrag'
+import { useAppSessionStore } from '../store/appSession'
+import { useGlobalSearchStore } from '../store/globalSearch'
+import { usePomodoroStore } from '../store/pomodoro'
+import { isPlainEnterKey, isPlainEscapeKey } from '../utils/ime'
 import {
   ARCHIVE_TASK_VIEW_DESCRIPTION,
   ARCHIVE_TASK_VIEW_LABEL,
@@ -17,6 +32,15 @@ import {
 } from '../utils/taskNavigation'
 
 const app = useAppFacade()
+const appSessionStore = useAppSessionStore()
+const globalSearchStore = useGlobalSearchStore()
+const pomodoroStore = usePomodoroStore()
+const { isRunning: isPomodoroRunning, formattedRemaining: pomodoroRemaining } =
+  storeToRefs(pomodoroStore)
+const { hotkeyConfig } = useHotkeys()
+const runtime = useAppRuntime()
+const windowService = runtime.window
+
 const {
   categories,
   activeTaskCategoryId,
@@ -26,7 +50,7 @@ const {
   isArchiveTaskViewActive,
   isAllTasksView
 } = app
-const { confirm } = useAppRuntime().confirm
+const { confirm } = runtime.confirm
 const {
   menu: contextMenu,
   menuRef: contextMenuRef,
@@ -43,6 +67,64 @@ const {
   markDropHandled
 } = useTaskMoveDrag()
 
+const isMac = computed(() => navigator.platform.toLowerCase().includes('mac'))
+const globalSearchShortcutLabel = computed(() => hotkeyConfig.openGlobalSearch.label)
+
+// Codex 外部控制状态提示
+const stopCodexControlStatusListener = ref<(() => void) | null>(null)
+const codexStatus = ref<CodexControlStatusEvent | null>(null)
+let codexStatusTimer: ReturnType<typeof setTimeout> | null = null
+
+const codexStatusVisible = computed(() => codexStatus.value !== null)
+const codexStatusVariant = computed(() =>
+  codexStatus.value?.status === 'changed' ? 'changed' : 'running'
+)
+const codexStatusLabel = computed(() =>
+  codexStatus.value?.status === 'changed' ? '已更新' : '操作中'
+)
+const codexStatusTitle = computed(() => {
+  const current = codexStatus.value
+  if (!current) return ''
+  const action =
+    current.method === 'applyTaskOperations'
+      ? current.operationCount > 0
+        ? `整理 ${current.operationCount} 项`
+        : '整理待办'
+      : '读取待办'
+  const prefix = current.status === 'changed' ? 'Codex 已更新' : 'Codex 正在操作'
+  return `${prefix}：${action}`
+})
+
+function clearCodexStatusTimer(): void {
+  if (!codexStatusTimer) return
+  clearTimeout(codexStatusTimer)
+  codexStatusTimer = null
+}
+
+function scheduleCodexStatusClear(delayMs: number): void {
+  clearCodexStatusTimer()
+  codexStatusTimer = setTimeout(() => {
+    codexStatus.value = null
+    codexStatusTimer = null
+  }, delayMs)
+}
+
+function handleCodexControlStatus(payload: CodexControlStatusEvent): void {
+  if (payload.status === 'running') {
+    clearCodexStatusTimer()
+    codexStatus.value = payload
+    return
+  }
+
+  if (payload.status === 'changed') {
+    codexStatus.value = payload
+    scheduleCodexStatusClear(3200)
+    return
+  }
+
+  scheduleCodexStatusClear(700)
+}
+
 const newCategoryName = ref('')
 const isAdding = ref(false)
 const inputRef = ref<HTMLInputElement | null>(null)
@@ -55,7 +137,9 @@ const setEditInputRef = (element: Element | ComponentPublicInstance | null) => {
   editInputRef.value = element instanceof HTMLInputElement ? element : null
 }
 
-const isArchiveActive = computed(() => isArchiveTaskViewActive.value)
+const isArchiveActive = computed(
+  () => currentMainView.value === 'tasks' && isArchiveTaskViewActive.value
+)
 const systemEntryIcons = {
   all: markRaw(ListTodo),
   inbox: markRaw(Inbox),
@@ -102,7 +186,7 @@ const systemEntries = computed(() => [
     icon: systemEntryIcons.all,
     badge: app.allPendingCount.value,
     dropCategoryId: null,
-    active: isAllTasksView.value,
+    active: currentMainView.value === 'tasks' && isAllTasksView.value,
     onClick: () => {
       void app.selectAllTasksView()
     }
@@ -124,9 +208,22 @@ const systemEntries = computed(() => [
 const contextMenuStyle = computed(() => ({
   left: `${contextMenu.value.x}px`,
   top: `${contextMenu.value.y}px`,
-  maxHeight: contextMenu.value.maxHeight === null ? undefined : `${contextMenu.value.maxHeight}px`,
+  maxHeight:
+    contextMenu.value.maxHeight === null ? undefined : `${contextMenu.value.maxHeight}px`,
   maxWidth: contextMenu.value.maxWidth === null ? undefined : `${contextMenu.value.maxWidth}px`
 }))
+
+const handleOpenGlobalSearch = () => {
+  globalSearchStore.open({ scope: 'all' })
+}
+
+const switchToPomodoro = () => {
+  appSessionStore.setCurrentMainView('pomodoro')
+}
+
+const switchToSettings = () => {
+  appSessionStore.setCurrentMainView('settings')
+}
 
 const handleAddCategory = async () => {
   const trimmed = newCategoryName.value.trim()
@@ -223,13 +320,49 @@ const handleRenameConfirm = async () => {
   cancelRename()
 }
 
+const handleRenameKeydown = (event: KeyboardEvent) => {
+  if (isPlainEnterKey(event)) {
+    event.preventDefault()
+    void handleRenameConfirm()
+    return
+  }
+
+  if (isPlainEscapeKey(event)) {
+    event.preventDefault()
+    cancelRename()
+  }
+}
+
+const handleCreateKeydown = (event: KeyboardEvent) => {
+  if (isPlainEnterKey(event)) {
+    event.preventDefault()
+    void handleAddCategory()
+    return
+  }
+
+  if (isPlainEscapeKey(event)) {
+    event.preventDefault()
+    cancelAddCategory()
+  }
+}
+
 function handleCategoryDragStart() {
   categoryDragStartOrder.value = customCategories.value.map((category) => category.id)
 }
 
 async function handleCategoryDragEnd() {
-  await app.reorderCategories(categoryDragStartOrder.value)
+  const previousOrderedIds = categoryDragStartOrder.value
   categoryDragStartOrder.value = []
+
+  const orderedIds = customCategories.value.map((category) => category.id)
+  if (
+    previousOrderedIds.length === orderedIds.length &&
+    previousOrderedIds.every((id, index) => id === orderedIds[index])
+  ) {
+    return
+  }
+
+  await app.reorderCategories(previousOrderedIds)
 }
 
 const cancelRename = () => {
@@ -237,17 +370,8 @@ const cancelRename = () => {
   editingName.value = ''
 }
 
-const handleCategoryContextMenu = (
-  event: MouseEvent,
-  category: {
-    id: number
-    is_system: boolean
-  }
-) => {
-  event.preventDefault()
-
+function handleCategoryContextMenu(event: MouseEvent, category: Category) {
   if (category.is_system) {
-    closeContextMenu()
     return
   }
 
@@ -305,7 +429,6 @@ function handleTaskDragLeave(event: DragEvent, categoryId: number | null) {
 
 function handleTaskDrop(event: DragEvent, categoryId: number | null) {
   if (!canAcceptTaskDrop(categoryId)) {
-    setHoverCategory(null)
     return
   }
 
@@ -325,78 +448,131 @@ watch(contextMenuRef, (element) => {
     repositionContextMenu()
   }
 })
+
+onMounted(() => {
+  if (windowService.isAvailable) {
+    stopCodexControlStatusListener.value =
+      windowService.onCodexControlStatusChanged(handleCodexControlStatus)
+  }
+})
+
+onUnmounted(() => {
+  stopCodexControlStatusListener.value?.()
+  clearCodexStatusTimer()
+})
 </script>
 
 <template>
-  <div class="category-list">
-    <section class="category-list__system">
-      <div class="category-section__label">视图</div>
-      <ul class="category-section__list category-section__list--system">
-        <li
-          v-for="entry in systemEntries"
-          :key="entry.key"
-          class="category-item category-item--system-entry"
-          :class="{
-            'category-item--active': entry.active,
-            'category-item--drop-target':
-              entry.dropCategoryId !== null && hoverCategoryId === entry.dropCategoryId,
-            'category-item--drop-disabled':
-              isDraggingTask &&
-              entry.dropCategoryId !== null &&
-              dragSourceCategoryId === entry.dropCategoryId
-          }"
-          :data-category-drop-id="entry.dropCategoryId ?? undefined"
-          @click="handleSelectSystemEntry(entry.onClick)"
-          @dragenter="handleTaskDragEnter($event, entry.dropCategoryId)"
-          @dragover="handleTaskDragOver($event, entry.dropCategoryId)"
-          @dragleave="handleTaskDragLeave($event, entry.dropCategoryId)"
-          @drop="handleTaskDrop($event, entry.dropCategoryId)"
-        >
-          <span class="category-item__icon-shell">
+  <aside class="sidebar">
+    <!-- 通顶窗口拖拽安全区（macOS 预留红绿灯空间，Windows 展示轻量品牌名） -->
+    <div class="sidebar__chrome" :class="{ 'sidebar__chrome--mac': isMac }">
+      <div v-if="!isMac" class="sidebar__brand">
+        <span class="sidebar__brand-dot"></span>
+        <span>极简待办</span>
+      </div>
+      <div
+        v-if="codexStatusVisible"
+        class="sidebar__codex"
+        :class="`sidebar__codex--${codexStatusVariant}`"
+        :title="codexStatusTitle"
+      >
+        <span class="sidebar__codex-dot"></span>
+        <span>{{ codexStatusLabel }}</span>
+      </div>
+    </div>
+
+    <!-- 全局搜索触发条（跨分类、跨归档） -->
+    <div class="sidebar__search-wrap">
+      <button
+        type="button"
+        class="sidebar__search"
+        :title="`全局搜索（${globalSearchShortcutLabel}）`"
+        @click="handleOpenGlobalSearch"
+      >
+        <Search :size="14" class="sidebar__search-icon" />
+        <span class="sidebar__search-text">全局搜索</span>
+        <kbd class="sidebar__search-key">{{ globalSearchShortcutLabel }}</kbd>
+      </button>
+    </div>
+
+    <!-- 中部导航滚区（去外层白框套娃，呼吸感排布） -->
+    <div class="sidebar__scroll">
+      <section class="sidebar__section">
+        <div class="sidebar__section-header">
+          <span class="sidebar__section-label">视图</span>
+        </div>
+        <ul class="sidebar__list">
+          <li
+            v-for="entry in systemEntries"
+            :key="entry.key"
+            class="nav-item nav-item--system"
+            :class="{
+              'nav-item--active': entry.active,
+              'nav-item--drop-target':
+                entry.dropCategoryId !== null && hoverCategoryId === entry.dropCategoryId,
+              'nav-item--drop-disabled':
+                isDraggingTask &&
+                entry.dropCategoryId !== null &&
+                dragSourceCategoryId === entry.dropCategoryId
+            }"
+            :data-category-drop-id="entry.dropCategoryId ?? undefined"
+            @click="handleSelectSystemEntry(entry.onClick)"
+            @dragenter="handleTaskDragEnter($event, entry.dropCategoryId)"
+            @dragover="handleTaskDragOver($event, entry.dropCategoryId)"
+            @dragleave="handleTaskDragLeave($event, entry.dropCategoryId)"
+            @drop="handleTaskDrop($event, entry.dropCategoryId)"
+          >
             <component
               :is="entry.icon"
-              class="category-item__icon"
-              :size="14"
-              :stroke-width="2.2"
+              class="nav-item__icon"
+              :size="15"
+              :stroke-width="entry.active ? 2 : 1.75"
             />
-          </span>
-          <span class="category-item__name" :title="entry.description">{{ entry.label }}</span>
-          <span v-if="entry.badge" class="category-item__badge">
-            {{ entry.badge }}
-          </span>
-        </li>
-      </ul>
-    </section>
+            <span class="nav-item__name" :title="entry.description">{{ entry.label }}</span>
+            <span v-if="entry.badge" class="nav-item__count">{{ entry.badge }}</span>
+          </li>
+        </ul>
+      </section>
 
-    <section class="category-list__categories">
-      <div class="category-section__label">分类</div>
-      <div class="category-list__categories-scroll">
+      <section class="sidebar__section">
+        <div class="sidebar__section-header">
+          <span class="sidebar__section-label">分类</span>
+          <button
+            v-tooltip="'新建分类'"
+            type="button"
+            class="sidebar__add-btn"
+            aria-label="新建分类"
+            @click="startAdding"
+          >
+            <Plus :size="14" :stroke-width="2" />
+          </button>
+        </div>
+
         <draggable
           v-model="draggableCustomCategories"
+          tag="ul"
           item-key="id"
+          class="sidebar__list"
+          ghost-class="nav-item--ghost"
+          drag-class="nav-item--dragging"
           :animation="180"
           :disabled="isCategoryDragDisabled"
-          ghost-class="category-item--ghost"
-          drag-class="category-item--dragging"
-          class="category-section__list category-section__list--categories"
-          tag="ul"
           @start="handleCategoryDragStart"
           @end="handleCategoryDragEnd"
         >
           <template #item="{ element: category }">
             <li
-              class="category-item category-item--category-entry"
+              class="nav-item nav-item--category"
               :class="{
-                'category-item--active':
+                'nav-item--active':
                   currentMainView === 'tasks' &&
                   activeTaskCategoryId === category.id &&
                   editingCategoryId !== category.id,
-                'category-item--editing': editingCategoryId === category.id,
-                'category-item--input-shell': editingCategoryId === category.id,
-                'category-item--drop-target': hoverCategoryId === category.id,
-                'category-item--drop-disabled':
+                'nav-item--editing': editingCategoryId === category.id,
+                'nav-item--drop-target': hoverCategoryId === category.id,
+                'nav-item--drop-disabled':
                   isDraggingTask && dragSourceCategoryId === category.id,
-                'category-item--reordering': app.categoryStore.isReorderingCategories
+                'nav-item--reordering': app.categoryStore.isReorderingCategories
               }"
               :data-category-drop-id="category.id"
               @click="editingCategoryId !== category.id && handleSelectCategory(category.id)"
@@ -406,20 +582,20 @@ watch(contextMenuRef, (element) => {
               @dragleave="handleTaskDragLeave($event, category.id)"
               @drop="handleTaskDrop($event, category.id)"
             >
+              <span class="nav-item__dot" aria-hidden="true"></span>
               <input
                 v-if="editingCategoryId === category.id"
                 :ref="setEditInputRef"
                 v-model="editingName"
-                class="category-item__edit-input--embedded category-item__edit-input--category-entry"
+                class="nav-item__input"
                 maxlength="6"
-                @keyup.enter="handleRenameConfirm"
-                @keyup.escape="cancelRename"
+                @keydown="handleRenameKeydown"
                 @blur="cancelRename"
                 @click.stop
               />
               <template v-else>
-                <span class="category-item__name">{{ category.name }}</span>
-                <span v-if="pendingCounts[category.id]" class="category-item__badge">
+                <span class="nav-item__name">{{ category.name }}</span>
+                <span v-if="pendingCounts[category.id]" class="nav-item__count">
                   {{ pendingCounts[category.id] }}
                 </span>
               </template>
@@ -427,27 +603,52 @@ watch(contextMenuRef, (element) => {
           </template>
 
           <template #footer>
-            <li v-if="!isAdding" class="category-item category-item--create" @click="startAdding">
-              <span class="category-item__name category-item__name--muted">新建分类</span>
-            </li>
-
-            <li v-else class="category-item category-item--create-input">
+            <li v-if="isAdding" class="nav-item nav-item--category nav-item--editing">
+              <span class="nav-item__dot" aria-hidden="true"></span>
               <input
                 ref="inputRef"
                 v-model="newCategoryName"
-                class="category-item__edit-input--embedded"
+                class="nav-item__input"
                 placeholder="输入分类名称..."
                 maxlength="6"
                 autofocus
-                @keyup.enter="handleAddCategory"
-                @keyup.escape="cancelAddCategory"
+                @keydown="handleCreateKeydown"
                 @blur="handleAddCategory"
               />
             </li>
           </template>
         </draggable>
-      </div>
-    </section>
+      </section>
+    </div>
+
+    <!-- 底部功能工具栏（吸收原独立 ActivityBar） -->
+    <footer class="sidebar__footer">
+      <button
+        type="button"
+        class="sidebar__tool"
+        :class="{ 'sidebar__tool--active': currentMainView === 'pomodoro' }"
+        title="番茄钟"
+        @click="switchToPomodoro"
+      >
+        <Clock3 :size="15" :stroke-width="currentMainView === 'pomodoro' ? 2 : 1.75" />
+        <span class="sidebar__tool-label">番茄钟</span>
+        <span v-if="isPomodoroRunning" class="sidebar__pomo-live">
+          <span class="sidebar__pomo-dot"></span>
+          <span class="sidebar__pomo-time">{{ pomodoroRemaining }}</span>
+        </span>
+      </button>
+
+      <button
+        v-tooltip="'设置'"
+        type="button"
+        class="sidebar__icon-tool"
+        :class="{ 'sidebar__icon-tool--active': currentMainView === 'settings' }"
+        aria-label="设置"
+        @click="switchToSettings"
+      >
+        <Settings :size="15" :stroke-width="currentMainView === 'settings' ? 2 : 1.75" />
+      </button>
+    </footer>
 
     <Teleport to="body">
       <div
@@ -464,217 +665,282 @@ watch(contextMenuRef, (element) => {
         </button>
       </div>
     </Teleport>
-  </div>
+  </aside>
 </template>
 
 <style scoped lang="scss">
 @use '../styles/variables' as *;
 
-.category-list {
+.sidebar {
   display: flex;
   flex-direction: column;
   height: 100%;
   min-height: 0;
+  background: $bg-sidebar;
+  border-right: 1px solid $border-subtle;
+  user-select: none;
+  box-sizing: border-box;
+}
+
+.sidebar__chrome {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: 8px;
-  padding: 10px 10px 12px;
+  height: 40px;
+  padding: 0 14px;
+  flex-shrink: 0;
+  -webkit-app-region: drag;
+
+  &--mac {
+    height: 44px;
+    padding-left: 78px;
+    justify-content: flex-end;
+  }
+}
+
+.sidebar__brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: $text-secondary;
+}
+
+.sidebar__brand-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: $text-primary;
+  flex-shrink: 0;
+}
+
+.sidebar__codex {
+  -webkit-app-region: no-drag;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.85);
+  border: 1px solid $border-color;
+  color: $text-secondary;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+
+  &--changed {
+    border-color: rgba($success-color, 0.24);
+    background: rgba($success-color, 0.08);
+    color: $success-color;
+  }
+}
+
+.sidebar__codex-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: $signal-color;
+  flex-shrink: 0;
+
+  .sidebar__codex--changed & {
+    background: $success-color;
+  }
+}
+
+.sidebar__search-wrap {
+  padding: 2px 10px 10px;
+  flex-shrink: 0;
+}
+
+.sidebar__search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 32px;
+  padding: 0 9px 0 10px;
+  border: 1px solid rgba(24, 24, 27, 0.07);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.72);
+  color: $text-muted;
+  font-size: $font-sm;
+  cursor: pointer;
+  transition:
+    background-color $transition-fast,
+    border-color $transition-fast,
+    color $transition-fast,
+    box-shadow $transition-fast;
+
+  &:hover {
+    background: $bg-elevated;
+    border-color: rgba(24, 24, 27, 0.12);
+    color: $text-secondary;
+    box-shadow: $shadow-sm;
+  }
+}
+
+.sidebar__search-icon {
+  flex-shrink: 0;
+  color: $text-muted;
+}
+
+.sidebar__search-text {
+  flex: 1;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sidebar__search-key {
+  flex-shrink: 0;
+  padding: 2px 5px;
+  border-radius: 5px;
+  background: rgba(24, 24, 27, 0.05);
+  color: $text-muted;
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.1;
+}
+
+.sidebar__scroll {
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
-  background: linear-gradient(180deg, #edf3f5 0%, #e8eef3 100%);
-  border-right: 1px solid rgba(19, 78, 74, 0.07);
-  box-sizing: border-box;
-
-  &__system {
-    flex-shrink: 0;
-  }
-
-  &__categories {
-    flex: 0 0 auto;
-    display: flex;
-    flex-direction: column;
-  }
-
-  &__categories-scroll {
-    display: flex;
-    flex-direction: column;
-  }
+  padding: 2px 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
 }
 
-.category-section {
-  &__label {
-    margin: 8px 10px 5px;
-    font-size: 11px;
-    font-weight: 700;
-    color: rgba(71, 85, 105, 0.72);
-    letter-spacing: 0.08em;
-  }
-
-  &__list {
-    margin: 0;
-    padding: 6px;
-    list-style: none;
-    border-radius: 16px;
-    background: rgba(255, 255, 255, 0.34);
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.58),
-      0 8px 18px rgba(148, 163, 184, 0.08);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-    box-sizing: border-box;
-
-    &--system {
-      padding: 4px 6px;
-    }
-
-    &--categories {
-      padding-bottom: 8px;
-    }
-  }
+.sidebar__section {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
-.category-item {
+.sidebar__section-header {
   display: flex;
   align-items: center;
-  box-sizing: border-box;
-  width: 100%;
-  padding: 10px 16px;
-  margin: 0;
-  border: none;
-  border-radius: 14px;
-  background: transparent;
-  color: $text-secondary;
-  font-size: $font-sm;
-  text-align: left;
-  cursor: pointer;
-  position: relative;
-  transition:
-    background-color 0.15s ease,
-    color 0.15s ease,
-    box-shadow 0.15s ease;
+  justify-content: space-between;
+  padding: 0 8px 4px;
+}
 
-  & + & {
-    margin-top: 4px;
-  }
+.sidebar__section-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: $text-muted;
+  letter-spacing: 0.04em;
+}
+
+.sidebar__add-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: $text-muted;
+  cursor: pointer;
+  transition:
+    background-color $transition-fast,
+    color $transition-fast;
 
   &:hover {
-    background: rgba(255, 255, 255, 0.74);
+    background: rgba(24, 24, 27, 0.06);
+    color: $text-primary;
+  }
+}
+
+.sidebar__list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  min-height: 32px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  background: transparent;
+  color: $text-secondary;
+  font-size: $font-md;
+  font-weight: 450;
+  cursor: pointer;
+  box-sizing: border-box;
+  transition:
+    background-color $transition-fast,
+    color $transition-fast,
+    box-shadow $transition-fast;
+
+  &:hover {
+    background: rgba(24, 24, 27, 0.045);
     color: $text-primary;
   }
 
   &--active {
     background: rgba(255, 255, 255, 0.94);
     color: $text-primary;
-    box-shadow:
-      inset 0 0 0 1px rgba(19, 78, 74, 0.06),
-      0 10px 22px rgba(148, 163, 184, 0.12);
-
-    &::before {
-      content: '';
-      position: absolute;
-      left: 11.5px;
-      top: 50%;
-      width: 6px;
-      height: 6px;
-      background: $accent-color;
-      border-radius: 50%;
-      transform: translateY(-50%);
-    }
-  }
-
-  &--system-entry .category-item__name {
-    padding-left: 10px;
     font-weight: 600;
-  }
-
-  &--system-entry {
-    min-height: 40px;
-    padding: 10px 16px;
-    border-radius: 14px;
-    gap: 0;
-
-    &.category-item--active::before {
-      content: none;
-    }
-
-    &.category-item--active .category-item__icon-shell {
-      background: $accent-soft;
-      color: $accent-color;
-    }
-  }
-
-  &--category-entry .category-item__name {
-    padding-left: 13px;
-  }
-
-  &--create,
-  &--create-input,
-  &--input-shell {
-    padding-top: 9px;
-    padding-bottom: 9px;
-  }
-
-  &--create {
-    justify-content: center;
-    border: 1px dashed rgba($border-light, 0.95);
-    background: rgba(255, 255, 255, 0.3);
-
-    .category-item__name {
-      flex: 0 1 auto;
-      padding-left: 0;
-      text-align: center;
-    }
+    box-shadow:
+      0 1px 2px rgba(24, 24, 27, 0.05),
+      inset 0 0 0 1px rgba(24, 24, 27, 0.05);
 
     &:hover {
-      border-color: rgba($accent-color, 0.4);
-      background: rgba(255, 255, 255, 0.62);
-      box-shadow: none;
-    }
-  }
-
-  &--create-input,
-  &--input-shell {
-    border: 1px solid rgba($accent-color, 0.14);
-    background: rgba(255, 255, 255, 0.94);
-    box-shadow: 0 10px 22px rgba(148, 163, 184, 0.1);
-    cursor: text;
-
-    &::before {
-      content: '';
-      position: absolute;
-      left: 10.75px;
-      top: 50%;
-      width: 6px;
-      height: 6px;
-      background: rgba($accent-color, 0.28);
-      border-radius: 50%;
-      transform: translateY(-50%);
+      background: rgba(255, 255, 255, 0.98);
     }
 
-    &:hover {
-      background: rgba(255, 255, 255, 0.94);
+    .nav-item__icon {
       color: $text-primary;
     }
 
-    &:focus-within {
-      border-color: rgba($accent-color, 0.18);
-      box-shadow: 0 10px 22px rgba(148, 163, 184, 0.1);
+    .nav-item__dot {
+      background: $text-primary;
+      opacity: 1;
+    }
+
+    .nav-item__count {
+      color: $text-secondary;
     }
   }
 
   &--editing {
+    background: $bg-elevated;
+    box-shadow:
+      inset 0 0 0 1px rgba(24, 24, 27, 0.22),
+      $shadow-sm;
     cursor: text;
+
+    &:hover {
+      background: $bg-elevated;
+    }
   }
 
   &--drop-target {
-    background: rgba($accent-color, 0.12);
+    background: $signal-soft;
     color: $text-primary;
-    box-shadow:
-      inset 0 0 0 1px rgba($accent-color, 0.18),
-      0 10px 22px rgba(37, 99, 235, 0.1);
+    box-shadow: inset 0 0 0 1px $signal-border;
   }
 
   &--drop-disabled {
-    opacity: 0.74;
+    opacity: 0.65;
   }
 
   &--reordering {
@@ -683,117 +949,193 @@ watch(contextMenuRef, (element) => {
 
   &--dragging {
     opacity: 0.96;
+    background: $bg-elevated;
     box-shadow:
-      inset 0 0 0 1px rgba($accent-color, 0.12),
-      0 10px 22px rgba(148, 163, 184, 0.14);
-    background: rgba(255, 255, 255, 0.96);
+      inset 0 0 0 1px rgba(24, 24, 27, 0.1),
+      $shadow-md;
     z-index: 5;
   }
 
   &--ghost {
-    opacity: 0.36;
-    background: rgba($accent-color, 0.06);
-  }
-
-  &__icon-shell {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    flex-shrink: 0;
-    width: 20px;
-    height: 20px;
-    border-radius: 7px;
-    background: rgba(37, 99, 235, 0.08);
-    color: rgba(37, 99, 235, 0.78);
+    opacity: 0.35;
+    background: $accent-soft;
   }
 
   &__icon {
-    display: block;
+    flex-shrink: 0;
+    color: $text-muted;
+    transition: color $transition-fast;
+  }
+
+  &__dot {
+    width: 5px;
+    height: 5px;
+    margin: 0 5px;
+    border-radius: 50%;
+    background: $text-muted;
+    opacity: 0.5;
+    flex-shrink: 0;
+    transition:
+      background-color $transition-fast,
+      opacity $transition-fast;
   }
 
   &__name {
     flex: 1;
     min-width: 0;
-    display: block;
-    box-sizing: border-box;
-    height: 20px;
-    padding-left: 12px;
-    line-height: 19px;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-
-    &--muted {
-      color: $text-muted;
-    }
+    line-height: 1.4;
   }
 
-  &__badge {
-    display: inline-flex;
-    min-width: 20px;
-    height: 20px;
-    align-items: center;
-    justify-content: center;
+  &__count {
     flex-shrink: 0;
-    padding: 0 6px;
-    margin-left: $spacing-sm;
-    border-radius: 10px;
-    background: $accent-soft;
-    color: $accent-color;
     font-size: $font-xs;
-    font-weight: 600;
-    line-height: 1;
-    align-self: center;
+    font-weight: 500;
+    color: $text-muted;
+    font-variant-numeric: tabular-nums;
+    padding-left: 4px;
   }
 
-  &__edit-input {
-    width: 100%;
-    padding: $spacing-sm $spacing-md;
-    border: 1px solid $border-light;
-    border-radius: $radius-md;
-    background: $bg-input;
+  &__input {
+    flex: 1;
+    min-width: 0;
+    height: 20px;
+    padding: 0;
+    border: none;
+    background: transparent;
     color: $text-primary;
-    font-size: $font-sm;
+    font-size: inherit;
     font-family: inherit;
+    font-weight: 500;
+    line-height: 20px;
     outline: none;
 
-    &:focus {
-      border-color: $border-light;
-      box-shadow: none;
+    &::placeholder {
+      color: $text-muted;
+      font-weight: 400;
     }
+  }
+}
 
-    &--embedded {
-      display: block;
-      box-sizing: border-box;
-      width: 100%;
-      height: 20px;
-      padding: 0 0 1px 12px;
-      border: none;
-      border-radius: 0;
-      background: transparent;
-      color: $text-primary;
-      font-size: inherit;
-      font-family: inherit;
-      font-weight: inherit;
-      box-shadow: none;
-      line-height: 19px;
-      appearance: none;
-      outline: none;
+.sidebar__footer {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 10px 10px;
+  border-top: 1px solid $border-subtle;
+  flex-shrink: 0;
+}
 
-      &::placeholder {
-        color: $text-muted;
-        opacity: 1;
-      }
+.sidebar__tool {
+  flex: 1;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 9px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: $text-secondary;
+  font-size: $font-sm;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color $transition-fast,
+    color $transition-fast,
+    box-shadow $transition-fast;
 
-      &:focus {
-        border-color: transparent;
-        box-shadow: none;
-      }
+  &:hover {
+    background: rgba(24, 24, 27, 0.045);
+    color: $text-primary;
+  }
+
+  &--active {
+    background: rgba(255, 255, 255, 0.94);
+    color: $text-primary;
+    font-weight: 600;
+    box-shadow:
+      0 1px 2px rgba(24, 24, 27, 0.05),
+      inset 0 0 0 1px rgba(24, 24, 27, 0.05);
+
+    &:hover {
+      background: rgba(255, 255, 255, 0.98);
     }
+  }
+}
 
-    &--category-entry {
-      padding: 0 0 1px 12px;
-      line-height: 19px;
+.sidebar__tool-label {
+  flex: 1;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sidebar__pomo-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  color: $success-color;
+  font-variant-numeric: tabular-nums;
+}
+
+.sidebar__pomo-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: $success-color;
+  animation: sidebar-pomo-pulse 1.8s ease-in-out infinite;
+}
+
+@keyframes sidebar-pomo-pulse {
+  0%,
+  100% {
+    opacity: 0.55;
+    box-shadow: 0 0 0 0 rgba($success-color, 0.35);
+  }
+  50% {
+    opacity: 1;
+    box-shadow: 0 0 0 4px rgba($success-color, 0);
+  }
+}
+
+.sidebar__icon-tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: $text-muted;
+  cursor: pointer;
+  transition:
+    background-color $transition-fast,
+    color $transition-fast,
+    box-shadow $transition-fast;
+
+  &:hover {
+    background: rgba(24, 24, 27, 0.045);
+    color: $text-primary;
+  }
+
+  &--active {
+    background: rgba(255, 255, 255, 0.94);
+    color: $text-primary;
+    box-shadow:
+      0 1px 2px rgba(24, 24, 27, 0.05),
+      inset 0 0 0 1px rgba(24, 24, 27, 0.05);
+
+    &:hover {
+      background: rgba(255, 255, 255, 0.98);
     }
   }
 }
@@ -829,7 +1171,7 @@ watch(contextMenuRef, (element) => {
     transition: background-color $transition-fast;
 
     &:hover {
-      background: rgba(0, 0, 0, 0.04);
+      background: $bg-subtle;
     }
 
     &--danger {

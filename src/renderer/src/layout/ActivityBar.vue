@@ -81,8 +81,8 @@ const switchToSettings = () => {
   width: 48px;
   height: 100%;
   flex-shrink: 0;
-  background: linear-gradient(180deg, #dce3ed 0%, #d5dce8 100%);
-  border-right: 1px solid rgba(15, 23, 42, 0.08);
+  background: $bg-rail;
+  border-right: 1px solid $border-subtle;
   user-select: none;
 
   &__top,
@@ -111,18 +111,21 @@ const switchToSettings = () => {
       background-color $transition-normal;
 
     &:hover {
-      color: $text-secondary;
-      background: rgba(255, 255, 255, 0.5);
+      color: $text-primary;
+      background: rgba(24, 24, 27, 0.05);
     }
 
     /* 激活态 */
     &--active {
-      color: $accent-color;
-      background: rgba(255, 255, 255, 0.65);
+      color: $text-primary;
+      background: $bg-elevated;
+      box-shadow:
+        0 1px 2px rgba(24, 24, 27, 0.06),
+        inset 0 0 0 1px rgba(24, 24, 27, 0.06);
 
       &:hover {
-        color: $accent-color;
-        background: rgba(255, 255, 255, 0.75);
+        color: $text-primary;
+        background: $bg-elevated;
       }
 
       /* 激活指示条 */
@@ -167,12 +170,12 @@ const switchToSettings = () => {
 @keyframes ab-pulse {
   0%,
   100% {
-    opacity: 0.5;
-    box-shadow: 0 0 0 0 rgba(22, 163, 74, 0.4);
+    opacity: 0.55;
+    box-shadow: 0 0 0 0 rgba($success-color, 0.35);
   }
   50% {
     opacity: 1;
-    box-shadow: 0 0 0 4px rgba(22, 163, 74, 0);
+    box-shadow: 0 0 0 4px rgba($success-color, 0);
   }
 }
 </style>

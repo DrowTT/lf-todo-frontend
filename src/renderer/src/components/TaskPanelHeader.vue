@@ -36,24 +36,23 @@ defineExpose({
       <h1 class="task-panel-header__title">
         {{ title }}
       </h1>
+      <span v-if="hasTaskScope" class="task-panel-header__count" :title="`${pendingCount} 项待办`">
+        {{ pendingCount }}
+      </span>
+      <span v-if="isReordering" class="task-panel-header__status">保存中...</span>
+    </div>
+
+    <div class="task-panel-header__actions">
       <TodoSearchBar
         v-if="hasTaskScope"
         ref="searchBar"
         v-model="searchQuery"
         v-model:expanded="searchExpanded"
+        placeholder="筛选当前列表..."
       />
-    </div>
-    <div class="task-panel-header__actions">
-      <span v-if="hasTaskScope" class="task-panel-header__badge">
-        <span class="task-panel-header__badge-num">
-          {{ pendingCount }}
-        </span>
-        <span class="task-panel-header__badge-label">待办</span>
-      </span>
-      <span v-if="isReordering" class="task-panel-header__status">排序保存中...</span>
       <button
-        v-if="hasTaskScope"
-        :disabled="completedCount === 0 || isArchivingCompleted"
+        v-if="hasTaskScope && completedCount > 0"
+        :disabled="isArchivingCompleted"
         class="task-panel-header__clear-btn"
         :title="archiveTitle"
         @click="emit('archiveCompleted')"
@@ -72,17 +71,17 @@ defineExpose({
   align-items: center;
   justify-content: space-between;
   gap: $spacing-lg;
-  padding: $spacing-lg $spacing-xl;
-  background: linear-gradient(135deg, rgba($bg-sidebar, 0.35) 0%, rgba($bg-sidebar, 0.15) 100%);
-  border-bottom: 1px solid $border-subtle;
+  padding: 28px 32px 12px;
+  background: $bg-primary;
+  -webkit-app-region: drag;
 }
 
 .task-panel-header__title-group {
   flex: 1;
   min-width: 0;
   display: flex;
-  align-items: center;
-  gap: 12px;
+  align-items: baseline;
+  gap: 8px;
 }
 
 .task-panel-header__title {
@@ -90,37 +89,20 @@ defineExpose({
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-size: $font-xl;
+  font-size: 22px;
   font-weight: 700;
+  letter-spacing: -0.025em;
+  line-height: 1.25;
   color: $text-primary;
   white-space: nowrap;
 }
 
-.task-panel-header__actions {
-  display: flex;
+.task-panel-header__count {
   flex-shrink: 0;
-  align-items: center;
-  gap: $spacing-md;
-}
-
-.task-panel-header__badge {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 3px;
-  padding: $spacing-xs $spacing-md;
-  background: $accent-soft;
-  border-radius: 20px;
-}
-
-.task-panel-header__badge-num {
-  font-size: $font-lg;
-  font-weight: 700;
-  color: $accent-color;
-}
-
-.task-panel-header__badge-label {
-  font-size: $font-xs;
+  font-size: $font-md;
+  font-weight: 500;
   color: $text-muted;
+  font-variant-numeric: tabular-nums;
 }
 
 .task-panel-header__status {
@@ -128,23 +110,37 @@ defineExpose({
   color: $text-muted;
 }
 
+.task-panel-header__actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  -webkit-app-region: no-drag;
+}
+
 .task-panel-header__clear-btn {
-  padding: $spacing-xs $spacing-md;
+  height: 30px;
+  padding: 0 10px;
   background: transparent;
-  border: 1px solid $border-light;
-  border-radius: $radius-md;
+  border: 1px solid $border-color;
+  border-radius: 7px;
   font-size: $font-xs;
-  color: $text-muted;
+  font-weight: 500;
+  color: $text-secondary;
   cursor: pointer;
+  transition:
+    border-color $transition-fast,
+    color $transition-fast,
+    background-color $transition-fast;
 
   &:hover:not(:disabled) {
-    border-color: $accent-color;
-    color: $accent-color;
-    background: rgba($accent-color, 0.06);
+    border-color: $border-light;
+    color: $text-primary;
+    background: $bg-subtle;
   }
 
   &:disabled {
-    opacity: 0.3;
+    opacity: 0.4;
     cursor: not-allowed;
   }
 }

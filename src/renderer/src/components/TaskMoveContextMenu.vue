@@ -99,8 +99,8 @@ watch(
     color $transition-fast;
 
   &:hover {
-    background: rgba($accent-color, 0.08);
-    color: $accent-color;
+    background: $bg-subtle;
+    color: $text-primary;
   }
 }
 

@@ -1,43 +1,56 @@
 /**
- * 全局样式变量 — Arctic Blue 主题
- * 清冽现代的企业级浅色设计系统
+ * 全局样式变量 — 石墨极简（Monochrome Slate）主题
+ * 低饱和中性灰阶、克制石墨主交互与极简冷靛点缀
  */
 
 // ============================================
-// 色彩系统 — Arctic Blue
+// 色彩系统 — 石墨极简
 // ============================================
 
-// 背景色阶（浅色系）
-$bg-deep: #f0f4fa; // 最深层背景（窗口底色）
-$bg-primary: #fefefe; // 主区域背景（近白）
-$bg-sidebar: #e8edf5; // 侧栏背景（蓝灰色）
-$bg-input: #ffffff; // 输入框背景
-$bg-elevated: #ffffff; // 浮层/卡片背景
-$bg-hover: #dde5f2; // Hover 态
+// 背景色阶（中性微冷石墨灰白 — 拉开侧栏与纯白主画布二元层次）
+$bg-deep: #f6f6f8; // 次级画布底色（番茄钟/设置内容区）
+$bg-primary: #ffffff; // 主工作区纯白通顶画布
+$bg-sidebar: #f3f4f6; // 通顶一体化侧栏背景（浅石墨云灰）
+$bg-rail: #efeff1; // 预留深一阶石墨灰
+$bg-input: #f5f5f7; // 输入条默认柔和底色
+$bg-elevated: #ffffff; // 浮层/弹出面板/展开卡背景
+$bg-hover: rgba(24, 24, 27, 0.045); // Hover 态
+$bg-subtle: rgba(24, 24, 27, 0.045); // 柔和中性底色（标签、快捷键、内嵌区）
 
 // 文字色阶
-$text-primary: #0f172a; // 主文字（深黑）
-$text-secondary: #475569; // 次级文字（石板灰）
-$text-muted: #94a3b8; // 弱化文字（银灰）
+$text-primary: #18181b; // 主文字（深石墨黑）
+$text-secondary: #52525b; // 次级文字（中石墨灰）
+$text-muted: #8e8e98; // 弱化文字（银灰）
 
 // 边框
-$border-color: #e2e8f0; // 主边框
-$border-light: #cbd5e1; // 较重边框（用于输入框等）
-$border-subtle: rgba(15, 23, 42, 0.06); // 极淡分隔线
+$border-color: rgba(24, 24, 27, 0.09); // 主边框（卡片/按钮）
+$border-light: rgba(24, 24, 27, 0.16); // 较重边框（输入框/Hover）
+$border-subtle: rgba(24, 24, 27, 0.06); // 极细结构分隔线
 
-// 强调色 — 鲜蓝
-$accent-color: #2563eb;
-$accent-hover: #1d4ed8;
-$accent-soft: rgba(37, 99, 235, 0.08); // 柔和高亮背景
-$accent-glow: rgba(37, 99, 235, 0.2); // 发光效果
-$accent-strong: #1e40af;
-$accent-faint: rgba(37, 99, 235, 0.045);
+// 主交互强调色 — 深石墨黑
+$accent-color: #18181b;
+$accent-hover: #27272a;
+$accent-soft: rgba(24, 24, 27, 0.06); // 柔和石墨高亮背景
+$accent-glow: rgba(24, 24, 27, 0.14); // 轻柔聚焦环
+$accent-strong: #09090b;
+$accent-faint: rgba(24, 24, 27, 0.03);
 
-// 状态色
-$success-color: #16a34a;
-$danger-color: #dc2626;
-$warning-color: #d97706;
-$pomodoro-color: #f97316;
+// 语义聚焦点缀色 — 克制冷靛蓝（仅用于焦点、运行态、计划排期等少量信号）
+$signal-color: #4f46e5;
+$signal-hover: #4338ca;
+$signal-soft: rgba(79, 70, 229, 0.08);
+$signal-border: rgba(79, 70, 229, 0.22);
+
+// 状态色（低饱和矿物色阶）
+$success-color: #1f7a53;
+$danger-color: #c83e3b;
+$warning-color: #b56b14;
+$pomodoro-color: #c2572d;
+
+// 优先级矿物色阶
+$priority-high: #c84b4b;
+$priority-medium: #c47d2b;
+$priority-low: #8b95a5;
 
 // ============================================
 // 间距系统
@@ -68,15 +81,25 @@ $radius-lg: 12px;
 $radius-xl: 16px;
 
 // ============================================
-// 阴影（浅色模式下使用柔和阴影）
+// 阴影（统一中性石墨阴影底色，轻盈克制）
 // ============================================
-$shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.05);
-$shadow-md: 0 4px 12px rgba(0, 0, 0, 0.08);
-$shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.12);
-$shadow-glow: 0 0 0 3px rgba(37, 99, 235, 0.15);
-$shadow-card: 0 1px 3px rgba(15, 23, 42, 0.06), 0 6px 16px rgba(15, 23, 42, 0.04);
-$shadow-card-hover: 0 2px 6px rgba(15, 23, 42, 0.08), 0 8px 20px rgba(15, 23, 42, 0.06);
-$shadow-popover: 0 18px 48px rgba(15, 23, 42, 0.16);
+$shadow-sm: 0 1px 2px rgba(24, 24, 27, 0.04);
+$shadow-md:
+  0 4px 12px rgba(24, 24, 27, 0.06),
+  0 1px 2px rgba(24, 24, 27, 0.04);
+$shadow-lg:
+  0 10px 28px rgba(24, 24, 27, 0.09),
+  0 2px 6px rgba(24, 24, 27, 0.04);
+$shadow-glow: 0 0 0 3px rgba(24, 24, 27, 0.08);
+$shadow-card:
+  0 1px 2px rgba(24, 24, 27, 0.03),
+  0 1px 1px rgba(24, 24, 27, 0.02);
+$shadow-card-hover:
+  0 2px 8px rgba(24, 24, 27, 0.05),
+  0 1px 2px rgba(24, 24, 27, 0.03);
+$shadow-popover:
+  0 16px 40px -8px rgba(24, 24, 27, 0.14),
+  0 4px 12px -2px rgba(24, 24, 27, 0.06);
 
 // ============================================
 // 过渡
@@ -98,8 +121,8 @@ $z-modal: 700;
 $z-toast: 900;
 
 // ============================================
-// 毛玻璃（浅色模式）
+// 毛玻璃（极简通透白玻璃）
 // ============================================
-$glass-bg: rgba(255, 255, 255, 0.85);
-$glass-blur: blur(12px);
-$glass-border: 1px solid rgba(0, 0, 0, 0.06);
+$glass-bg: rgba(255, 255, 255, 0.9);
+$glass-blur: blur(16px);
+$glass-border: 1px solid rgba(24, 24, 27, 0.08);

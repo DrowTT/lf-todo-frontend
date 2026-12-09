@@ -693,7 +693,6 @@ onUnmounted(() => {
 </template>
 
 <style scoped lang="scss">
-@use 'sass:color';
 @use '../styles/variables' as *;
 
 /* 内联主视图设置页 */
@@ -701,7 +700,7 @@ onUnmounted(() => {
   flex: 1;
   display: flex;
   flex-direction: column;
-  background: $bg-primary;
+  background: $bg-deep;
   outline: none;
   overflow: hidden;
 
@@ -709,7 +708,8 @@ onUnmounted(() => {
     border-bottom: 1px solid $border-subtle;
     background: $bg-primary;
     flex-shrink: 0;
-    padding: $spacing-md clamp($spacing-lg, 3vw, $spacing-2xl);
+    padding: 28px clamp($spacing-lg, 3vw, $spacing-2xl) 14px;
+    -webkit-app-region: drag;
   }
 
   &__shell {
@@ -738,13 +738,14 @@ onUnmounted(() => {
   }
 
   &__header-icon {
-    color: $accent-color;
+    color: $text-secondary;
   }
 
   &__title {
     margin: 0;
-    font-size: $font-lg;
+    font-size: 22px;
     font-weight: 700;
+    letter-spacing: -0.025em;
     color: $text-primary;
   }
 
@@ -776,7 +777,7 @@ onUnmounted(() => {
     }
 
     &::-webkit-scrollbar-thumb {
-      background: rgba(15, 23, 42, 0.14);
+      background: rgba(24, 24, 27, 0.14);
       border-radius: 999px;
     }
   }
@@ -788,7 +789,7 @@ onUnmounted(() => {
   border-radius: $radius-lg;
   overflow: hidden;
   flex-shrink: 0;
-  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.04);
+  box-shadow: $shadow-card;
 
   &__header {
     display: flex;
@@ -797,14 +798,14 @@ onUnmounted(() => {
     padding: $spacing-md $spacing-lg;
     border-bottom: 1px solid $border-subtle;
     font-size: $font-xs;
-    font-weight: 700;
+    font-weight: 600;
     color: $text-muted;
     text-transform: uppercase;
-    letter-spacing: 0.8px;
+    letter-spacing: 0.08em;
   }
 
   &__icon {
-    color: $accent-color;
+    color: $text-secondary;
   }
 }
 
@@ -822,7 +823,7 @@ onUnmounted(() => {
   }
 
   &--nested {
-    background: rgba($accent-color, 0.03);
+    background: $bg-deep;
   }
 
   &__info {
@@ -854,13 +855,22 @@ onUnmounted(() => {
   &__action-btn {
     padding: 6px 14px;
     border-radius: $radius-md;
-    border: 1px solid rgba($accent-color, 0.18);
-    background: $accent-soft;
-    color: $accent-color;
+    border: 1px solid $border-color;
+    background: $bg-elevated;
+    color: $text-primary;
     font-size: $font-xs;
-    font-weight: 700;
+    font-weight: 600;
     cursor: pointer;
-    transition: all $transition-fast;
+    box-shadow: $shadow-sm;
+    transition:
+      background-color $transition-fast,
+      border-color $transition-fast,
+      color $transition-fast;
+
+    &:hover:not(:disabled) {
+      border-color: $border-light;
+      background: $bg-subtle;
+    }
 
     &:disabled {
       opacity: 0.5;
@@ -900,7 +910,7 @@ onUnmounted(() => {
       border-radius: 50%;
       background: white;
       transition: transform $transition-fast;
-      box-shadow: 0 2px 5px rgba(15, 23, 42, 0.18);
+      box-shadow: 0 1px 4px rgba(24, 24, 27, 0.18);
     }
   }
 
@@ -974,16 +984,16 @@ onUnmounted(() => {
   padding: 4px 10px;
   border-radius: 8px;
   border: none;
-  background: rgba(15, 23, 42, 0.05);
+  background: $bg-subtle;
   color: $text-secondary;
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 600;
   cursor: pointer;
 
   &--recording {
     min-width: 88px;
-    background: $accent-soft;
-    color: $accent-color;
+    background: $signal-soft;
+    color: $signal-color;
     cursor: default;
   }
 
@@ -1058,7 +1068,7 @@ onUnmounted(() => {
 
     &:hover:not(:disabled) {
       border-color: $border-light;
-      background: rgba(15, 23, 42, 0.03);
+      background: $bg-subtle;
     }
 
     &:focus-visible {
@@ -1188,10 +1198,10 @@ onUnmounted(() => {
   }
 
   &__dot {
-    width: 8px;
-    height: 8px;
+    width: 7px;
+    height: 7px;
     border-radius: 50%;
-    background: $accent-color;
+    background: $text-primary;
   }
 
   &__name {
@@ -1204,8 +1214,9 @@ onUnmounted(() => {
     padding: 2px 8px;
     border-radius: 999px;
     font-size: $font-xs;
-    background: $accent-soft;
-    color: $accent-color;
+    background: $bg-subtle;
+    color: $text-secondary;
+    font-weight: 600;
   }
 
   &__meta {
@@ -1235,8 +1246,8 @@ onUnmounted(() => {
 .update-section {
   margin-bottom: $spacing-md;
   padding: $spacing-md;
-  background: rgba($accent-color, 0.03);
-  border: 1px solid rgba($accent-color, 0.08);
+  background: $bg-deep;
+  border: 1px solid $border-subtle;
   border-radius: $radius-md;
   flex-shrink: 0;
   display: block;
@@ -1287,11 +1298,11 @@ onUnmounted(() => {
 
   &__text--checking,
   &__text--available {
-    color: $accent-color;
+    color: $signal-color;
   }
 
   &__text--success {
-    color: #22c55e;
+    color: $success-color;
   }
 
   &__text--error {
@@ -1304,11 +1315,11 @@ onUnmounted(() => {
     gap: 4px;
     padding: 5px 12px;
     border-radius: $radius-sm;
-    border: 1px solid $border-subtle;
-    background: rgba(15, 23, 42, 0.05);
+    border: 1px solid $border-color;
+    background: $bg-elevated;
     color: $text-secondary;
     font-size: 11px;
-    font-weight: 700;
+    font-weight: 600;
     cursor: pointer;
     user-select: none;
     white-space: nowrap;
@@ -1317,10 +1328,22 @@ onUnmounted(() => {
       border-color $transition-fast,
       color $transition-fast;
 
+    &:hover:not(:disabled) {
+      border-color: $border-light;
+      color: $text-primary;
+      background: $bg-subtle;
+    }
+
     &--primary {
       background: $accent-color;
       border-color: $accent-color;
       color: white;
+
+      &:hover:not(:disabled) {
+        background: $accent-hover;
+        border-color: $accent-hover;
+        color: white;
+      }
     }
   }
 
@@ -1329,13 +1352,13 @@ onUnmounted(() => {
     height: 4px;
     margin-top: $spacing-sm;
     border-radius: 999px;
-    background: rgba(15, 23, 42, 0.08);
+    background: rgba(24, 24, 27, 0.08);
     overflow: hidden;
   }
 
   &__progress-bar {
     height: 100%;
-    background: linear-gradient(90deg, $accent-color, color.adjust($accent-color, $lightness: 8%));
+    background: linear-gradient(90deg, $accent-color, $signal-color);
   }
 
   &__spin {

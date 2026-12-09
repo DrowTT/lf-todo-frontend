@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { useAutoHeight } from '../composables/useAutoHeight'
+import { isPlainEnterKey, isPlainEscapeKey } from '../utils/ime'
 import { useAppSessionStore } from '../store/appSession'
 import { useSubTaskStore } from '../store/subtask'
 
@@ -33,6 +34,18 @@ const handleSubmit = async () => {
   textareaRef.value?.focus()
 }
 
+const handleKeydown = (event: KeyboardEvent) => {
+  if (isPlainEnterKey(event)) {
+    event.preventDefault()
+    void handleSubmit()
+    return
+  }
+
+  if (isPlainEscapeKey(event)) {
+    ;(event.target as HTMLTextAreaElement).blur()
+  }
+}
+
 onMounted(() => adjustHeight())
 
 watch(content, (value) => {
@@ -59,8 +72,7 @@ watch(content, (value) => {
       maxlength="200"
       :disabled="isSubmitting"
       @input="adjustHeight"
-      @keydown.enter.exact.prevent="handleSubmit"
-      @keyup.escape="($event.target as HTMLTextAreaElement).blur()"
+      @keydown="handleKeydown"
       @focus="isFocused = true"
       @blur="isFocused = false"
     />

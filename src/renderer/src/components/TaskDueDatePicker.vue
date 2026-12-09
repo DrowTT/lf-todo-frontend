@@ -27,7 +27,7 @@ const props = withDefaults(
     disabled?: boolean
     emptyLabel?: string
     align?: 'left' | 'right'
-    variant?: 'input' | 'meta'
+    variant?: 'input' | 'meta' | 'icon'
   }>(),
   {
     completed: false,
@@ -287,6 +287,7 @@ function unbindGlobalListeners() {
 <template>
   <button
     ref="triggerRef"
+    v-tooltip="open ? '' : triggerTitle"
     type="button"
     class="due-trigger"
     :class="[
@@ -295,16 +296,16 @@ function unbindGlobalListeners() {
       { 'due-trigger--empty': !hasDueDate }
     ]"
     :disabled="disabled"
-    :title="triggerTitle"
+    :aria-label="triggerTitle"
     @click.stop="togglePopover"
     @dblclick.stop
   >
-    <CalendarDays class="due-trigger__icon" :size="variant === 'input' ? 15 : 13" />
-    <span class="due-trigger__label">{{ triggerLabel }}</span>
+    <CalendarDays class="due-trigger__icon" :size="variant === 'input' ? 14 : variant === 'icon' ? 14 : 12" />
+    <span v-if="variant !== 'icon'" class="due-trigger__label">{{ triggerLabel }}</span>
     <Clock3
-      v-if="hasDueDate && dueState.due_precision === 'datetime'"
+      v-if="variant !== 'icon' && hasDueDate && dueState.due_precision === 'datetime'"
       class="due-trigger__clock"
-      :size="12"
+      :size="11"
     />
   </button>
 
@@ -411,75 +412,86 @@ function unbindGlobalListeners() {
 
   &--input {
     flex-shrink: 0;
-    align-self: stretch;
-    height: auto;
-    min-height: 100%;
-    padding: 0 12px;
+    height: 28px;
+    padding: 0 9px;
+    border-radius: 7px;
     background: transparent;
     color: $text-muted;
-    border-left: 1px solid $border-color;
-    font-size: $font-md;
+    font-size: $font-xs;
     font-weight: 500;
     line-height: 1;
 
     &:hover:not(:disabled) {
-      background: rgba($accent-color, 0.05);
-      color: $accent-color;
-      border-left-color: rgba($accent-color, 0.2);
+      background: $bg-subtle;
+      color: $text-primary;
+    }
+  }
+
+  &--icon {
+    flex-shrink: 0;
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: $text-secondary;
+
+    &:hover:not(:disabled) {
+      background: $bg-subtle;
+      color: $text-primary;
     }
   }
 
   &--meta {
     height: 20px;
-    padding: 0 10px;
-    border-radius: 999px;
+    padding: 0 7px;
+    border-radius: 6px;
     font-size: $font-xs;
-    font-weight: 600;
+    font-weight: 500;
     line-height: 1;
-    background: rgba($accent-color, 0.05);
+    background: $bg-subtle;
     color: $text-secondary;
 
     &:hover:not(:disabled) {
-      background: rgba($accent-color, 0.1);
-      color: $accent-hover;
+      background: rgba(24, 24, 27, 0.08);
+      color: $text-primary;
     }
   }
 
   &--empty.due-trigger--meta {
     color: $text-muted;
     background: transparent;
-    border: 1px dashed rgba(148, 163, 184, 0.5);
+    border: 1px dashed rgba(24, 24, 27, 0.18);
 
     &:hover:not(:disabled) {
-      color: $accent-color;
-      border-color: rgba($accent-color, 0.45);
-      background: rgba($accent-color, 0.05);
+      color: $text-primary;
+      border-color: rgba(24, 24, 27, 0.32);
+      background: $bg-subtle;
     }
   }
 
   &--empty.due-trigger--input {
     &:hover:not(:disabled) {
-      background: rgba($accent-color, 0.05);
-      color: $accent-color;
-      border-left-color: rgba($accent-color, 0.2);
+      background: $bg-subtle;
+      color: $text-primary;
     }
   }
 
   &--tone-scheduled {
-    color: $accent-color;
+    color: $signal-color;
 
     &.due-trigger--meta {
-      background: rgba($accent-color, 0.1);
+      background: $signal-soft;
 
       &:hover:not(:disabled) {
-        background: rgba($accent-color, 0.16);
-        color: $accent-hover;
+        background: rgba($signal-color, 0.14);
+        color: $signal-hover;
       }
     }
 
     &.due-trigger--input:hover:not(:disabled) {
-      background: rgba($accent-color, 0.06);
-      color: $accent-hover;
+      background: rgba($signal-color, 0.06);
+      color: $signal-hover;
     }
   }
 
@@ -491,13 +503,13 @@ function unbindGlobalListeners() {
 
       &:hover:not(:disabled) {
         background: rgba($warning-color, 0.16);
-        color: #b45309;
+        color: #92540d;
       }
     }
 
     &.due-trigger--input:hover:not(:disabled) {
       background: rgba($warning-color, 0.06);
-      color: #b45309;
+      color: #92540d;
     }
   }
 
@@ -509,13 +521,13 @@ function unbindGlobalListeners() {
 
       &:hover:not(:disabled) {
         background: rgba($danger-color, 0.14);
-        color: #b91c1c;
+        color: #a62f2c;
       }
     }
 
     &.due-trigger--input:hover:not(:disabled) {
       background: rgba($danger-color, 0.05);
-      color: #b91c1c;
+      color: #a62f2c;
     }
   }
 
@@ -523,16 +535,16 @@ function unbindGlobalListeners() {
     color: $text-muted;
 
     &.due-trigger--meta {
-      background: rgba(148, 163, 184, 0.12);
+      background: $bg-subtle;
 
       &:hover:not(:disabled) {
-        background: rgba(148, 163, 184, 0.18);
+        background: rgba(24, 24, 27, 0.08);
         color: $text-secondary;
       }
     }
 
     &.due-trigger--input:hover:not(:disabled) {
-      background: rgba(148, 163, 184, 0.08);
+      background: $bg-subtle;
       color: $text-secondary;
     }
   }
@@ -624,13 +636,13 @@ function unbindGlobalListeners() {
 
 .due-panel__quick-btn {
   padding: 7px 12px;
-  background: rgba($accent-color, 0.08);
-  color: $accent-color;
+  background: $bg-subtle;
+  color: $text-primary;
   font-size: $font-sm;
   font-weight: 600;
 
   &:hover {
-    background: rgba($accent-color, 0.14);
+    background: rgba(24, 24, 27, 0.1);
   }
 }
 
@@ -679,7 +691,7 @@ function unbindGlobalListeners() {
 .due-panel__preview {
   padding: 10px 12px;
   border-radius: $radius-md;
-  background: rgba(15, 23, 42, 0.04);
+  background: $bg-subtle;
   color: $text-secondary;
   font-size: $font-sm;
   line-height: 1.5;

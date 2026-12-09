@@ -142,15 +142,19 @@ onUnmounted(() => {
   <div class="archive-panel">
     <header class="archive-panel__header">
       <div class="archive-panel__title-group">
-        <h1 class="archive-panel__title">已归档待办</h1>
-        <TodoSearchBar ref="searchBar" v-model="searchQuery" v-model:expanded="isSearchExpanded" />
+        <h1 class="archive-panel__title">已归档</h1>
+        <span class="archive-panel__count" :title="`${archiveStore.groups.length} 项已归档`">
+          {{ archiveStore.groups.length }}
+        </span>
       </div>
 
       <div class="archive-panel__actions">
-        <span class="archive-panel__badge">
-          <span class="archive-panel__badge-num">{{ archiveStore.groups.length }}</span>
-          <span class="archive-panel__badge-label">已归档</span>
-        </span>
+        <TodoSearchBar
+          ref="searchBar"
+          v-model="searchQuery"
+          v-model:expanded="isSearchExpanded"
+          placeholder="筛选已归档..."
+        />
 
         <button
           v-if="filteredGroups.length > 0"
@@ -158,16 +162,17 @@ onUnmounted(() => {
           @click="toggleSelectAllVisible"
         >
           <CheckSquare :size="13" />
-          {{ areAllVisibleSelected ? '清空当前选择' : '全选当前结果' }}
+          {{ areAllVisibleSelected ? '清空选择' : '全选' }}
         </button>
 
         <button
+          v-if="selectedCount > 0"
           class="archive-panel__primary-btn"
-          :disabled="selectedCount === 0 || archiveStore.isRestoring"
+          :disabled="archiveStore.isRestoring"
           @click="handleRestoreSelected"
         >
           <RotateCcw :size="13" />
-          {{ archiveStore.isRestoring ? '恢复中...' : `恢复选中 (${selectedCount})` }}
+          {{ archiveStore.isRestoring ? '恢复中...' : `恢复 (${selectedCount})` }}
         </button>
       </div>
     </header>
@@ -230,48 +235,60 @@ onUnmounted(() => {
     align-items: center;
     justify-content: space-between;
     gap: $spacing-lg;
-    padding: $spacing-lg $spacing-xl;
-    background: linear-gradient(135deg, rgba($bg-sidebar, 0.35) 0%, rgba($bg-sidebar, 0.15) 100%);
+    padding: 28px 32px 14px;
+    background: $bg-primary;
     border-bottom: 1px solid $border-subtle;
+    -webkit-app-region: drag;
   }
 
   &__title-group {
     flex: 1;
     min-width: 0;
     display: flex;
-    align-items: center;
-    gap: 12px;
+    align-items: baseline;
+    gap: 8px;
   }
 
   &__title {
     margin: 0;
-    font-size: $font-xl;
+    font-size: 22px;
     font-weight: 700;
     color: $text-primary;
-    letter-spacing: 0.5px;
+    letter-spacing: -0.025em;
+    line-height: 1.25;
     white-space: nowrap;
+  }
+
+  &__count {
+    font-size: $font-md;
+    font-weight: 500;
+    color: $text-muted;
+    font-variant-numeric: tabular-nums;
   }
 
   &__actions {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     flex-shrink: 0;
+    -webkit-app-region: no-drag;
   }
 
   &__badge {
     display: inline-flex;
     align-items: baseline;
-    gap: 3px;
-    padding: $spacing-xs $spacing-md;
-    background: rgba($accent-color, 0.08);
-    border-radius: 20px;
+    gap: 4px;
+    padding: 4px 10px;
+    background: $bg-subtle;
+    border: 1px solid $border-subtle;
+    border-radius: 999px;
   }
 
   &__badge-num {
-    font-size: $font-lg;
+    font-size: $font-md;
     font-weight: 700;
-    color: $accent-color;
+    color: $text-primary;
+    font-variant-numeric: tabular-nums;
   }
 
   &__badge-label {
@@ -284,12 +301,15 @@ onUnmounted(() => {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    padding: 8px 12px;
-    border-radius: 10px;
+    padding: 7px 12px;
+    border-radius: $radius-md;
     font-size: $font-xs;
     font-weight: 600;
     cursor: pointer;
-    transition: all 0.15s ease;
+    transition:
+      background-color $transition-fast,
+      border-color $transition-fast,
+      color $transition-fast;
 
     &:disabled {
       opacity: 0.4;
@@ -298,39 +318,39 @@ onUnmounted(() => {
   }
 
   &__secondary-btn {
-    border: 1px solid $border-light;
-    background: transparent;
+    border: 1px solid $border-color;
+    background: $bg-elevated;
     color: $text-secondary;
 
     &:hover:not(:disabled) {
-      border-color: rgba($accent-color, 0.22);
-      color: $accent-color;
-      background: rgba($accent-color, 0.06);
+      border-color: $border-light;
+      color: $text-primary;
+      background: $bg-subtle;
     }
   }
 
   &__primary-btn {
-    border: 1px solid rgba($accent-color, 0.2);
-    background: $accent-soft;
-    color: $accent-color;
+    border: 1px solid $accent-color;
+    background: $accent-color;
+    color: #ffffff;
 
     &:hover:not(:disabled) {
-      border-color: rgba($accent-color, 0.38);
-      background: rgba($accent-color, 0.12);
+      border-color: $accent-hover;
+      background: $accent-hover;
     }
   }
 
   &__body {
     flex: 1;
     overflow-y: auto;
-    background: $bg-deep;
+    background: $bg-primary;
   }
 
   &__cards {
     display: flex;
     flex-direction: column;
-    gap: 12px;
-    padding: 16px 20px 32px;
+    gap: 4px;
+    padding: 12px 28px 40px;
   }
 
   &__empty {
@@ -343,19 +363,16 @@ onUnmounted(() => {
   }
 
   &__empty-glow {
-    width: 72px;
-    height: 72px;
+    width: 68px;
+    height: 68px;
     display: flex;
     align-items: center;
     justify-content: center;
-    border-radius: 20px;
-    background: linear-gradient(
-      135deg,
-      rgba($accent-color, 0.08) 0%,
-      rgba($accent-color, 0.04) 100%
-    );
-    border: 1px solid rgba($accent-color, 0.1);
-    color: $accent-color;
+    border-radius: 18px;
+    background: $bg-elevated;
+    border: 1px solid $border-color;
+    box-shadow: $shadow-sm;
+    color: $text-secondary;
   }
 
   &__empty-title {

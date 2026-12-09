@@ -4,6 +4,7 @@ import type { Task } from '../../../shared/types/models'
 import { useAppRuntime } from '../app/runtime'
 import { useHoverTarget } from '../composables/useHoverTarget'
 import { useInlineEdit } from '../composables/useInlineEdit'
+import { isPlainEnterKey, isPlainEscapeKey } from '../utils/ime'
 import { useSubTaskStore } from '../store/subtask'
 import { Check, GripVertical, X } from 'lucide-vue-next'
 
@@ -46,6 +47,19 @@ const { isEditing, editContent, adjustHeight, handleDblClick, saveEdit, cancelEd
 
 const onSubMouseEnter = () => setHoverSubTask(props.task.id, props.parentId)
 const onSubMouseLeave = () => setHoverTask(props.parentId)
+
+const handleEditKeydown = (event: KeyboardEvent) => {
+  if (isPlainEnterKey(event)) {
+    event.preventDefault()
+    saveEdit()
+    return
+  }
+
+  if (isPlainEscapeKey(event)) {
+    event.preventDefault()
+    cancelEdit()
+  }
+}
 </script>
 
 <template>
@@ -77,8 +91,7 @@ const onSubMouseLeave = () => setHoverTask(props.parentId)
       class="sub__edit-area"
       maxlength="200"
       rows="1"
-      @keydown.enter.exact.prevent="saveEdit"
-      @keyup.escape="cancelEdit"
+      @keydown="handleEditKeydown"
       @blur="onBlur"
       @input="adjustHeight"
     />
@@ -149,14 +162,14 @@ const onSubMouseLeave = () => setHoverTask(props.parentId)
     opacity: 0.95;
     transform: rotate(1deg) scale(1.01);
     box-shadow:
-      0 6px 18px rgba(37, 99, 235, 0.12),
-      0 0 0 1px rgba($accent-color, 0.18);
+      0 6px 18px rgba(24, 24, 27, 0.1),
+      0 0 0 1px rgba(24, 24, 27, 0.16);
     background: $bg-elevated;
     z-index: 5;
 
     .sub__drag-handle {
       opacity: 1 !important;
-      color: $accent-color;
+      color: $text-primary;
       cursor: grabbing;
     }
   }

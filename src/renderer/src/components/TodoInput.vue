@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
-import { SendHorizonal } from 'lucide-vue-next'
+import { ArrowUp, Plus } from 'lucide-vue-next'
 import { DEFAULT_TASK_PRIORITY } from '../../../shared/constants/task'
 import type { TaskDueState, TaskPriority } from '../../../shared/types/models'
 import { useAppFacade } from '../app/facade/useAppFacade'
 import { useAutoHeight } from '../composables/useAutoHeight'
+import { isPlainEnterKey, isPlainEscapeKey } from '../utils/ime'
 import { useAppSessionStore } from '../store/appSession'
 import { INBOX_CAPTURE_LABEL } from '../utils/taskNavigation'
 import TaskDueDatePicker from './TaskDueDatePicker.vue'
@@ -24,9 +25,7 @@ const { adjustHeight, resetHeight } = useAutoHeight(textareaRef)
 
 const isSystemTaskView = computed(() => app.isSystemTaskViewActive.value)
 const placeholderText = computed(() =>
-  isSystemTaskView.value
-    ? `这是智能视图，直接输入后会先进入${INBOX_CAPTURE_LABEL}`
-    : '添加新的待办事项...'
+  isSystemTaskView.value ? `添加待办到${INBOX_CAPTURE_LABEL}...` : '添加新的待办事项...'
 )
 const hasContent = computed(() => content.value.trim().length > 0)
 const isSubmitting = computed(() => app.isLoading.value || app.taskStore.isCreatingTask)
@@ -56,6 +55,18 @@ const handleDueApply = (value: TaskDueState) => {
 
 const handlePriorityApply = (value: TaskPriority) => {
   priority.value = value
+}
+
+const handleKeydown = (event: KeyboardEvent) => {
+  if (isPlainEnterKey(event)) {
+    event.preventDefault()
+    void handleSubmit()
+    return
+  }
+
+  if (isPlainEscapeKey(event)) {
+    ;(event.target as HTMLTextAreaElement).blur()
+  }
 }
 
 watch(
@@ -89,6 +100,9 @@ watch(priority, (value) => {
 <template>
   <div class="todo-input">
     <div class="todo-input__wrapper">
+      <span class="todo-input__lead-icon" aria-hidden="true">
+        <Plus :size="16" :stroke-width="2" />
+      </span>
       <textarea
         ref="textareaRef"
         v-model="content"
@@ -98,17 +112,14 @@ watch(priority, (value) => {
         maxlength="100"
         :disabled="isSubmitting"
         @input="adjustHeight"
-        @keydown.enter.exact.prevent="handleSubmit"
-        @keyup.escape="($event.target as HTMLTextAreaElement).blur()"
+        @keydown="handleKeydown"
       />
       <div class="todo-input__controls">
-        <div class="todo-input__priority-slot">
-          <TaskPriorityPicker
-            :priority="priority"
-            :disabled="isSubmitting"
-            @apply="handlePriorityApply"
-          />
-        </div>
+        <TaskPriorityPicker
+          :priority="priority"
+          :disabled="isSubmitting"
+          @apply="handlePriorityApply"
+        />
         <TaskDueDatePicker
           :due-state="dueState"
           variant="input"
@@ -118,20 +129,16 @@ watch(priority, (value) => {
           @apply="handleDueApply"
         />
         <button
+          v-tooltip="'添加待办（Enter）'"
           class="todo-input__btn"
           :class="{ 'todo-input__btn--active': hasContent && !isSubmitting }"
           :disabled="!hasContent || isSubmitting"
           @click="handleSubmit"
         >
-          <SendHorizonal :size="18" />
+          <ArrowUp :size="15" :stroke-width="2.2" />
         </button>
       </div>
     </div>
-    <p v-if="isSystemTaskView" class="todo-input__hint">
-      {{
-        `“${app.currentTaskViewLabel.value}”是智能浏览视图，这里新建的任务会先进入${INBOX_CAPTURE_LABEL}。`
-      }}
-    </p>
   </div>
 </template>
 
@@ -139,28 +146,48 @@ watch(priority, (value) => {
 @use '../styles/variables' as *;
 
 .todo-input {
-  padding: $spacing-md $spacing-xl;
-
-  &__hint {
-    margin: 8px 2px 0;
-    font-size: $font-xs;
-    color: $text-muted;
-  }
+  padding: 4px 32px 14px;
+  background: $bg-primary;
 
   &__wrapper {
     display: flex;
-    align-items: stretch;
-    border: 1px solid $border-light;
-    border-radius: $radius-lg;
-    background: $bg-input;
-    transition: all $transition-normal;
-    overflow: hidden;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 6px 4px 12px;
+    border: 1px solid rgba(24, 24, 27, 0.13);
+    border-radius: 10px;
+    background: $bg-elevated;
+    box-shadow: 0 1px 2px rgba(24, 24, 27, 0.04);
+    transition:
+      border-color $transition-normal,
+      box-shadow $transition-normal,
+      background-color $transition-normal;
+
+    &:hover {
+      border-color: rgba(24, 24, 27, 0.22);
+      box-shadow: 0 2px 6px rgba(24, 24, 27, 0.05);
+    }
 
     &:focus-within {
-      border-color: $border-light;
-      box-shadow: none;
-      background: rgba($bg-input, 0.8);
+      border-color: rgba(24, 24, 27, 0.34);
+      box-shadow:
+        0 2px 8px rgba(24, 24, 27, 0.06),
+        0 0 0 3px rgba(24, 24, 27, 0.05);
+      background: $bg-elevated;
+
+      .todo-input__lead-icon {
+        color: $text-primary;
+      }
     }
+  }
+
+  &__lead-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    color: $text-secondary;
+    transition: color $transition-fast;
   }
 
   &__field {
@@ -169,7 +196,7 @@ watch(priority, (value) => {
     background: transparent;
     color: $text-primary;
     font-size: $font-md;
-    padding: $spacing-md $spacing-lg;
+    padding: 7px 8px;
     border: none;
     border-radius: 0;
     outline: none;
@@ -189,34 +216,32 @@ watch(priority, (value) => {
 
   &__controls {
     display: flex;
-    align-items: stretch;
-    flex-shrink: 0;
-  }
-
-  &__priority-slot {
-    display: flex;
     align-items: center;
-    padding: 0 10px 0 12px;
-    border-left: 1px solid $border-color;
+    gap: 2px;
     flex-shrink: 0;
   }
 
   &__btn {
-    display: flex;
+    display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 52px;
+    width: 28px;
+    height: 28px;
+    margin-left: 4px;
     flex-shrink: 0;
     border: none;
-    border-left: 1px solid $border-color;
-    background: transparent;
+    border-radius: 7px;
+    background: $bg-subtle;
     color: $text-muted;
     cursor: not-allowed;
-    transition: all $transition-normal;
+    transition:
+      background-color $transition-fast,
+      color $transition-fast,
+      opacity $transition-fast;
 
     &--active {
       background: $accent-color;
-      color: #fff;
+      color: #ffffff;
       cursor: pointer;
 
       &:hover {
@@ -224,7 +249,7 @@ watch(priority, (value) => {
       }
 
       &:active svg {
-        transform: scale(0.82);
+        transform: scale(0.86);
       }
     }
 
@@ -233,7 +258,7 @@ watch(priority, (value) => {
     }
 
     &:disabled:not(.todo-input__btn--active) {
-      opacity: 0.4;
+      opacity: 0.7;
     }
   }
 }

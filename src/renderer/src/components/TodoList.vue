@@ -7,15 +7,12 @@ import { useAppRuntime } from '../app/runtime'
 import { useTaskDragAutoScroll } from '../composables/useTaskDragAutoScroll'
 import { FOCUS_SEARCH_EVENT } from '../composables/useHotkeys'
 import { useContextMenu } from '../composables/useContextMenu'
-import { useSidebarResize } from '../composables/useSidebarResize'
 import { useTaskMoveDrag } from '../composables/useTaskMoveDrag'
 import { useGlobalSearchStore } from '../store/globalSearch'
 import { useTaskStore } from '../store/task'
-import { MIN_SIDEBAR_WIDTH, MIN_TODO_WIDTH } from '../../../shared/constants/layout'
 import type { Task } from '../../../shared/types/models'
 import { getCategoryDisplayName } from '../utils/taskNavigation'
 import ArchiveView from './ArchiveView.vue'
-import CategoryList from './CategoryList.vue'
 import TaskMoveContextMenu from './TaskMoveContextMenu.vue'
 import TaskPanelHeader from './TaskPanelHeader.vue'
 import TodoInput from './TodoInput.vue'
@@ -26,7 +23,6 @@ const { tasks, isLoading, selectedTaskView, isArchiveTaskViewActive } = app
 const { confirm } = useAppRuntime().confirm
 const taskStore = useTaskStore()
 const globalSearchStore = useGlobalSearchStore()
-const { sidebarWidth, startResize } = useSidebarResize()
 useTaskDragAutoScroll()
 
 const dragStartOrder = ref<number[]>([])
@@ -249,21 +245,9 @@ onUnmounted(() => {
 
 <template>
   <div class="todo-layout">
-    <div
-      :style="{ width: `${sidebarWidth}px`, minWidth: `${MIN_SIDEBAR_WIDTH}px` }"
-      class="todo-layout__sidebar"
-    >
-      <CategoryList />
-    </div>
-    <div
-      class="todo-layout__resizer"
-      :style="{ left: sidebarWidth + 'px' }"
-      @mousedown="startResize"
-    ></div>
+    <ArchiveView v-if="isArchivePane" />
 
-    <ArchiveView v-if="isArchivePane" :style="{ minWidth: `${MIN_TODO_WIDTH}px` }" />
-
-    <div v-else class="todo-panel" :style="{ minWidth: `${MIN_TODO_WIDTH}px` }">
+    <div v-else class="todo-panel">
       <TaskPanelHeader
         ref="taskPanelHeader"
         v-model:search-query="searchQuery"
@@ -370,40 +354,11 @@ onUnmounted(() => {
 .todo-layout {
   display: flex;
   flex: 1;
+  min-width: 0;
   height: 100%;
   overflow: hidden;
   position: relative;
-}
-
-.todo-layout__sidebar {
-  height: 100%;
-  flex-shrink: 0;
-}
-
-.todo-layout__resizer {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 12px;
-  cursor: col-resize;
-  background: transparent;
-  z-index: 99;
-  transform: translateX(-50%);
-
-  &::after {
-    content: '';
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    left: 50%;
-    width: 1px;
-    background: transparent;
-    transition: background $transition-normal;
-  }
-
-  &:hover::after {
-    background: $accent-color;
-  }
+  background: $bg-primary;
 }
 
 .todo-panel {
@@ -411,6 +366,7 @@ onUnmounted(() => {
   flex-direction: column;
   height: 100%;
   flex: 1;
+  min-width: 0;
   background: $bg-primary;
   overflow: hidden;
 }
@@ -419,14 +375,14 @@ onUnmounted(() => {
   flex: 1;
   overflow-y: auto;
   scrollbar-gutter: stable;
-  background: $bg-deep;
+  background: $bg-primary;
 }
 
 .todo-panel__cards {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 16px 20px 32px;
+  gap: 2px;
+  padding: 6px 32px 40px;
 }
 
 .todo-panel__empty {
@@ -439,28 +395,22 @@ onUnmounted(() => {
 }
 
 .todo-panel__empty-glow {
-  width: 72px;
-  height: 72px;
+  width: 68px;
+  height: 68px;
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 20px;
-  background: linear-gradient(135deg, rgba($accent-color, 0.08) 0%, rgba($accent-color, 0.04) 100%);
-  border: 1px solid rgba($accent-color, 0.1);
-  color: $accent-color;
+  border-radius: 18px;
+  background: $bg-elevated;
+  border: 1px solid $border-color;
+  box-shadow: $shadow-sm;
+  color: $text-secondary;
 
   &--spark {
-    background: linear-gradient(
-      135deg,
-      rgba(37, 99, 235, 0.14) 0%,
-      rgba(96, 165, 250, 0.08) 58%,
-      rgba(191, 219, 254, 0.18) 100%
-    );
-    border-color: rgba(37, 99, 235, 0.14);
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.52),
-      0 10px 24px rgba(37, 99, 235, 0.08);
-    color: #3b82f6;
+    background: $bg-elevated;
+    border-color: $border-color;
+    box-shadow: $shadow-md;
+    color: $text-primary;
   }
 }
 

@@ -6,6 +6,7 @@ import { createPinia } from 'pinia'
 import App from './App.vue'
 import QuickAddApp from './QuickAddApp.vue'
 import { createAppRuntime, installAppRuntime } from './app/runtime'
+import { tooltipDirective } from './directives/tooltip'
 import { useAppSessionStore } from './store/appSession'
 
 const rendererMode = new URLSearchParams(window.location.search).get('mode')
@@ -38,6 +39,7 @@ vueApp.config.errorHandler = (error, _instance, info) => {
 
 installAppRuntime(vueApp, runtime)
 vueApp.use(pinia)
+vueApp.directive('tooltip', tooltipDirective)
 
 if (rendererMode !== 'quick-add') {
   // Recover sync session state before the first render so view selection and drafts

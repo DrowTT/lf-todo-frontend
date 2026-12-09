@@ -116,30 +116,31 @@ function handleSelectionChange(event: Event) {
 .archive-card {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 16px 18px;
-  background: $bg-elevated;
-  border: 1px solid $border-color;
-  border-radius: 16px;
-  box-shadow:
-    0 1px 3px rgba(15, 23, 42, 0.05),
-    0 10px 24px rgba(15, 23, 42, 0.04);
+  gap: 10px;
+  padding: 12px 14px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-bottom-color: rgba(24, 24, 27, 0.055);
+  border-radius: 10px;
   transition:
+    background-color 0.15s ease,
     border-color 0.15s ease,
     box-shadow 0.15s ease;
 
   &:hover {
-    border-color: rgba($accent-color, 0.18);
-    box-shadow:
-      0 4px 12px rgba(15, 23, 42, 0.06),
-      0 16px 30px rgba(15, 23, 42, 0.05);
+    background: #f7f7f9;
+    border-bottom-color: transparent;
   }
 
   &--selected {
-    border-color: rgba($accent-color, 0.34);
-    box-shadow:
-      0 0 0 1px rgba($accent-color, 0.14),
-      0 16px 30px rgba($accent-color, 0.08);
+    background: $bg-elevated;
+    border-color: rgba(24, 24, 27, 0.22);
+    box-shadow: $shadow-sm;
+
+    &:hover {
+      background: $bg-elevated;
+      border-color: rgba(24, 24, 27, 0.28);
+    }
   }
 
   &__header {
@@ -172,8 +173,8 @@ function handleSelectionChange(event: Event) {
     height: 18px;
     box-sizing: border-box;
     border-radius: 6px;
-    border: 1.5px solid rgba($accent-color, 0.28);
-    background: rgba($accent-color, 0.04);
+    border: 1.5px solid $border-light;
+    background: $bg-elevated;
     transition:
       background-color 0.15s ease,
       border-color 0.15s ease,
@@ -232,26 +233,27 @@ function handleSelectionChange(event: Event) {
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    padding: 4px 10px;
+    padding: 3px 9px;
     border-radius: 999px;
-    background: rgba($accent-color, 0.08);
+    background: $bg-subtle;
     color: $text-secondary;
     font-size: $font-xs;
     line-height: 1.3;
 
     &--category {
-      color: $accent-color;
-      background: $accent-soft;
+      color: $text-primary;
+      background: rgba(24, 24, 27, 0.07);
+      font-weight: 500;
     }
 
     &--muted {
-      background: rgba(15, 23, 42, 0.05);
+      background: $bg-subtle;
       color: $text-muted;
     }
 
     &--pomodoro {
-      color: #c2410c;
-      background: rgba(249, 115, 22, 0.1);
+      color: $pomodoro-color;
+      background: rgba($pomodoro-color, 0.09);
     }
   }
 
@@ -284,10 +286,10 @@ function handleSelectionChange(event: Event) {
   &__subtasks {
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    padding: 12px 12px 4px;
-    background: rgba(15, 23, 42, 0.035);
-    border-radius: 12px;
+    gap: 5px;
+    margin-left: 32px;
+    padding: 8px 0 2px;
+    border-top: 1px solid $border-subtle;
   }
 
   &__subtask {
@@ -307,8 +309,8 @@ function handleSelectionChange(event: Event) {
     height: 16px;
     margin-top: 3px;
     border-radius: 5px;
-    background: rgba($accent-color, 0.12);
-    color: $accent-color;
+    background: rgba(24, 24, 27, 0.08);
+    color: $text-primary;
     flex-shrink: 0;
   }
 

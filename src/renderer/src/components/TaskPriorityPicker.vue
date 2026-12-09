@@ -42,11 +42,11 @@ function handleClick() {
 
 <template>
   <button
+    v-tooltip="triggerTitle"
     type="button"
     class="priority-trigger"
     :class="`priority-trigger--${priority}`"
     :disabled="disabled"
-    :title="triggerTitle"
     :aria-label="triggerTitle"
     @click="handleClick"
   >
@@ -59,10 +59,10 @@ function handleClick() {
 @use '../styles/variables' as *;
 
 .priority-trigger {
-  --priority-text: rgba(240, 145, 56, 0.72);
-  --priority-soft: rgba(240, 145, 56, 0.05);
-  --priority-soft-hover: rgba(240, 145, 56, 0.08);
-  --priority-border: rgba(240, 145, 56, 0.1);
+  --priority-text: rgba(196, 125, 43, 0.86);
+  --priority-soft: rgba(196, 125, 43, 0.06);
+  --priority-soft-hover: rgba(196, 125, 43, 0.1);
+  --priority-border: rgba(196, 125, 43, 0.16);
 
   display: inline-flex;
   align-items: center;
@@ -102,24 +102,24 @@ function handleClick() {
   }
 
   &--high {
-    --priority-text: rgba(215, 104, 104, 0.78);
-    --priority-soft: rgba(215, 104, 104, 0.06);
-    --priority-soft-hover: rgba(215, 104, 104, 0.1);
-    --priority-border: rgba(215, 104, 104, 0.12);
+    --priority-text: rgba(200, 75, 75, 0.9);
+    --priority-soft: rgba(200, 75, 75, 0.07);
+    --priority-soft-hover: rgba(200, 75, 75, 0.11);
+    --priority-border: rgba(200, 75, 75, 0.16);
   }
 
   &--medium {
-    --priority-text: rgba(240, 145, 56, 0.72);
-    --priority-soft: rgba(240, 145, 56, 0.05);
-    --priority-soft-hover: rgba(240, 145, 56, 0.08);
-    --priority-border: rgba(240, 145, 56, 0.1);
+    --priority-text: rgba(196, 125, 43, 0.86);
+    --priority-soft: rgba(196, 125, 43, 0.06);
+    --priority-soft-hover: rgba(196, 125, 43, 0.1);
+    --priority-border: rgba(196, 125, 43, 0.16);
   }
 
   &--low {
-    --priority-text: rgba(111, 146, 211, 0.78);
-    --priority-soft: rgba(111, 146, 211, 0.06);
-    --priority-soft-hover: rgba(111, 146, 211, 0.1);
-    --priority-border: rgba(111, 146, 211, 0.12);
+    --priority-text: rgba(113, 113, 122, 0.86);
+    --priority-soft: rgba(24, 24, 27, 0.05);
+    --priority-soft-hover: rgba(24, 24, 27, 0.08);
+    --priority-border: rgba(24, 24, 27, 0.12);
   }
 }
 

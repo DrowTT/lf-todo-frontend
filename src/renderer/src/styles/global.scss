@@ -1,7 +1,40 @@
 /**
- * 全局样式入口 — Arctic Blue 主题
+ * 全局样式入口 — 石墨极简（Monochrome Slate）主题
  */
 @use './variables' as *;
+
+:root {
+  --surface-canvas: #{$bg-deep};
+  --surface-panel: #{$bg-primary};
+  --surface-shell: #{$bg-sidebar};
+  --surface-rail: #{$bg-rail};
+  --surface-elevated: #{$bg-elevated};
+  --surface-hover: #{$bg-hover};
+  --surface-subtle: #{$bg-subtle};
+
+  --text-primary: #{$text-primary};
+  --text-secondary: #{$text-secondary};
+  --text-muted: #{$text-muted};
+
+  --border-subtle: #{$border-subtle};
+  --border-default: #{$border-color};
+  --border-strong: #{$border-light};
+
+  --accent-ink: #{$accent-color};
+  --accent-ink-hover: #{$accent-hover};
+  --accent-soft: #{$accent-soft};
+  --accent-signal: #{$signal-color};
+  --accent-signal-soft: #{$signal-soft};
+
+  --status-success: #{$success-color};
+  --status-danger: #{$danger-color};
+  --status-warning: #{$warning-color};
+  --status-pomodoro: #{$pomodoro-color};
+
+  --priority-high: #{$priority-high};
+  --priority-medium: #{$priority-medium};
+  --priority-low: #{$priority-low};
+}
 
 /* 全局重置 */
 *,
@@ -47,7 +80,7 @@ body {
 
 /* 文本选区颜色 */
 ::selection {
-  background: rgba($accent-color, 0.15);
+  background: rgba($signal-color, 0.14);
   color: $text-primary;
 }
 
@@ -67,18 +100,18 @@ body {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.35);
+  background: rgba(24, 24, 27, 0.14);
   border-radius: 10px;
   transition: background $transition-normal;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(148, 163, 184, 0.55);
+  background: rgba(24, 24, 27, 0.28);
 }
 
 /* 全局链接重置 */
 a {
-  color: $accent-color;
+  color: $signal-color;
   text-decoration: none;
 }
 

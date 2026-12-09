@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref } from 'vue'
-import { Search, X } from 'lucide-vue-next'
+import { ListFilter, X } from 'lucide-vue-next'
+import { isPlainEscapeKey } from '../utils/ime'
 
 interface Props {
   disabled?: boolean
@@ -9,7 +10,7 @@ interface Props {
 
 const props = withDefaults(defineProps<Props>(), {
   disabled: false,
-  placeholder: '搜索当前列表中的待办...'
+  placeholder: '筛选当前列表...'
 })
 
 const query = defineModel<string>({ default: '' })
@@ -90,6 +91,15 @@ function handleEscape() {
   searchInput.value?.blur()
 }
 
+function handleInputKeydown(event: KeyboardEvent) {
+  if (!isPlainEscapeKey(event)) {
+    return
+  }
+
+  event.preventDefault()
+  handleEscape()
+}
+
 onUnmounted(() => {
   clearFocusTimer()
 })
@@ -109,14 +119,15 @@ defineExpose({
     }"
   >
     <button
+      v-tooltip="expanded ? '' : '筛选当前列表'"
       type="button"
       class="todo-search__trigger"
       :disabled="disabled"
-      :aria-label="expanded ? '搜索当前列表' : '展开列表内搜索'"
+      :aria-label="expanded ? '筛选当前列表' : '展开当前列表筛选'"
       @mousedown.prevent
       @click="openSearch"
     >
-      <Search :size="15" />
+      <ListFilter :size="15" :stroke-width="1.8" />
     </button>
 
     <input
@@ -127,7 +138,7 @@ defineExpose({
       :placeholder="placeholder"
       :disabled="disabled"
       @blur="collapseIfEmpty"
-      @keydown.escape.prevent="handleEscape"
+      @keydown="handleInputKeydown"
     />
 
     <button
@@ -147,53 +158,49 @@ defineExpose({
 @use '../styles/variables' as *;
 
 .todo-search {
-  --collapsed-size: 36px;
-  --expanded-max-size: 320px;
+  --collapsed-size: 30px;
+  --expanded-max-size: 220px;
   --expand-duration: 0.22s;
 
   position: relative;
   display: inline-flex;
   align-items: center;
-  flex: 1 1 var(--collapsed-size);
-  width: 100%;
+  flex: 0 0 auto;
+  width: var(--collapsed-size);
   min-width: var(--collapsed-size);
   max-width: var(--collapsed-size);
   height: var(--collapsed-size);
   padding: 0;
   box-sizing: border-box;
   overflow: hidden;
-  border: 1px solid rgba($border-light, 0.7);
-  border-radius: 999px;
-  background:
-    linear-gradient(180deg, rgba($bg-elevated, 0.98), rgba($bg-elevated, 0.92)),
-    rgba($bg-elevated, 0.92);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.96),
-    0 8px 18px rgba(15, 23, 42, 0.04);
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
   transition:
+    width var(--expand-duration) cubic-bezier(0.22, 1, 0.36, 1),
     max-width var(--expand-duration) cubic-bezier(0.22, 1, 0.36, 1),
     padding var(--expand-duration) cubic-bezier(0.22, 1, 0.36, 1),
     border-color $transition-normal,
     box-shadow $transition-normal,
     background-color $transition-normal;
 
-  &:hover:not(.todo-search--disabled) {
-    border-color: rgba($accent-color, 0.22);
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.96),
-      0 10px 22px rgba(15, 23, 42, 0.05);
-  }
-
-  &:focus-within {
-    border-color: rgba($border-light, 0.85);
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.96),
-      0 8px 18px rgba(15, 23, 42, 0.04);
+  &:hover:not(.todo-search--disabled):not(.todo-search--expanded) {
+    background: $bg-subtle;
   }
 
   &--expanded {
+    width: var(--expanded-max-size);
     max-width: var(--expanded-max-size);
-    padding-right: 10px;
+    padding-right: 6px;
+    border-color: rgba(24, 24, 27, 0.14);
+    background: $bg-elevated;
+    box-shadow: 0 1px 2px rgba(24, 24, 27, 0.04);
+
+    &:focus-within {
+      border-color: rgba(24, 24, 27, 0.3);
+      background: $bg-elevated;
+      box-shadow: 0 0 0 3px rgba(24, 24, 27, 0.05);
+    }
   }
 
   &--disabled {
@@ -212,14 +219,13 @@ defineExpose({
   justify-content: center;
   padding: 0;
   border: none;
-  border-radius: 999px;
+  border-radius: 6px;
   background: transparent;
   color: $text-muted;
   line-height: 0;
   transition:
     color $transition-normal,
-    background-color $transition-normal,
-    transform $transition-fast;
+    background-color $transition-normal;
 
   &:disabled {
     cursor: not-allowed;
@@ -227,17 +233,13 @@ defineExpose({
 }
 
 .todo-search__trigger {
-  width: 36px;
-  height: 36px;
+  width: 30px;
+  height: 30px;
   cursor: pointer;
-
-  :deep(svg) {
-    transform: translateX(-1px);
-  }
 
   .todo-search:hover:not(.todo-search--disabled) &,
   .todo-search:focus-within & {
-    color: $accent-color;
+    color: $text-primary;
   }
 }
 
@@ -246,17 +248,17 @@ defineExpose({
   flex: 1 1 auto;
   width: auto;
   height: 100%;
-  margin-left: 6px;
+  margin-left: 2px;
   padding: 0;
   border: none;
   background: transparent;
   color: $text-primary;
   font-size: $font-sm;
-  line-height: 36px;
+  line-height: 30px;
   outline: none;
   opacity: 0;
   pointer-events: none;
-  transform: translateX(6px);
+  transform: translateX(4px);
   transition:
     margin-left var(--expand-duration) cubic-bezier(0.22, 1, 0.36, 1),
     opacity $transition-snappy,
@@ -279,7 +281,7 @@ defineExpose({
 
   &:hover {
     color: $text-primary;
-    background: rgba($accent-color, 0.08);
+    background: $bg-subtle;
   }
 
   &:active {

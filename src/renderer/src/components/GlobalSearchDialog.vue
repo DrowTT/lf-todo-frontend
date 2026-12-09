@@ -13,6 +13,7 @@ import {
   isResolvedCategoryTaskView
 } from '../utils/taskNavigation'
 import { formatTaskDueLabel, hasTaskDue } from '../utils/taskDue'
+import { isImeComposing } from '../utils/ime'
 
 const SEARCH_DEBOUNCE_MS = 140
 const FOCUSABLE_SELECTOR = [
@@ -197,6 +198,10 @@ async function activateTask(task: Task) {
 }
 
 function handleInputKeydown(event: KeyboardEvent) {
+  if (isImeComposing(event)) {
+    return
+  }
+
   if (event.key === 'ArrowDown') {
     event.preventDefault()
     event.stopPropagation()
@@ -244,6 +249,10 @@ function handleInputKeydown(event: KeyboardEvent) {
 }
 
 function handlePanelKeydown(event: KeyboardEvent) {
+  if (isImeComposing(event)) {
+    return
+  }
+
   if (event.key === 'Escape') {
     event.preventDefault()
     event.stopPropagation()
@@ -534,9 +543,9 @@ onBeforeUnmount(() => {
   position: fixed;
   inset: 0;
   z-index: $z-modal;
-  background: rgba(15, 23, 42, 0.18);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  background: rgba(24, 24, 27, 0.2);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
 }
 
 .global-search__panel {
@@ -545,9 +554,9 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid rgba($border-light, 0.75);
-  border-radius: 22px;
-  background: rgba($bg-elevated, 0.96);
+  border: 1px solid $border-color;
+  border-radius: 20px;
+  background: rgba($bg-elevated, 0.97);
   box-shadow: $shadow-popover;
 
   &:focus {
@@ -577,9 +586,10 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 12px;
-  color: $accent-color;
-  background: linear-gradient(135deg, rgba($accent-color, 0.12), rgba($accent-color, 0.04));
+  border-radius: 10px;
+  border: 1px solid $border-subtle;
+  color: $text-primary;
+  background: $bg-deep;
 }
 
 .global-search__headline-text {
@@ -605,10 +615,10 @@ onBeforeUnmount(() => {
 }
 
 .global-search__scope-chip {
-  padding: 7px 12px;
+  padding: 6px 12px;
   border: 1px solid $border-color;
   border-radius: 999px;
-  background: rgba($bg-deep, 0.8);
+  background: $bg-deep;
   color: $text-secondary;
   font-size: $font-xs;
   font-weight: 600;
@@ -620,7 +630,7 @@ onBeforeUnmount(() => {
     opacity $transition-fast;
 
   &:hover:not(:disabled) {
-    border-color: rgba($accent-color, 0.3);
+    border-color: $border-light;
     color: $text-primary;
   }
 
@@ -631,9 +641,15 @@ onBeforeUnmount(() => {
 }
 
 .global-search__scope-chip--active {
-  border-color: rgba($accent-color, 0.24);
-  background: $accent-soft;
-  color: $accent-color;
+  border-color: $accent-color;
+  background: $accent-color;
+  color: #ffffff;
+
+  &:hover:not(:disabled) {
+    border-color: $accent-hover;
+    background: $accent-hover;
+    color: #ffffff;
+  }
 }
 
 .global-search__input-row {
@@ -668,9 +684,9 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 6px;
   padding: 6px 10px;
-  border: 1px solid rgba($border-light, 0.8);
+  border: 1px solid $border-color;
   border-radius: 999px;
-  background: rgba($bg-deep, 0.72);
+  background: $bg-subtle;
   color: $text-muted;
   font-size: 11px;
 }
@@ -713,7 +729,7 @@ onBeforeUnmount(() => {
 }
 
 .global-search__option--active {
-  background: rgba($accent-color, 0.08);
+  background: $bg-subtle;
 }
 
 .global-search__option-main {
@@ -762,8 +778,8 @@ onBeforeUnmount(() => {
   flex-shrink: 0;
   padding: 1px 5px;
   border-radius: 6px;
-  background: rgba($accent-color, 0.08);
-  color: rgba($accent-color, 0.82);
+  background: $bg-subtle;
+  color: $text-secondary;
   font-size: 10px;
   font-weight: 600;
   line-height: 1.3;

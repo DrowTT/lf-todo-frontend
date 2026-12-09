@@ -340,7 +340,7 @@ function createQuickAddWindow(): BrowserWindow {
     skipTaskbar: true,
     alwaysOnTop: true,
     autoHideMenuBar: true,
-    backgroundColor: '#f8fafc',
+    backgroundColor: '#f7f7f8',
     icon: resolveRuntimeAsset('icon.png'),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
@@ -1503,7 +1503,7 @@ function createWindow(): BrowserWindow {
     process.platform === 'darwin'
       ? {
           titleBarStyle: 'hiddenInset' as const,
-          trafficLightPosition: { x: 16, y: 12 }
+          trafficLightPosition: { x: 16, y: 15 }
         }
       : {}
 

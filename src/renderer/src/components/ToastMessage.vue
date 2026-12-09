@@ -47,23 +47,34 @@ const { message, hide, triggerAction } = useAppRuntime().toast
   max-width: 360px;
   word-break: break-word;
 
-  // 通用毛玻璃底层
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(0, 0, 0, 0.08);
+  // 通用毛玻璃底层 — 极简白玻璃卡
+  background: rgba(255, 255, 255, 0.94);
+  color: $text-primary;
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid $border-color;
   box-shadow: $shadow-popover;
 
   &--error {
-    background: rgba(239, 68, 68, 0.85);
-    color: white;
+    border-left: 3px solid $danger-color;
+
+    .toast-icon {
+      color: $danger-color;
+    }
   }
   &--success {
-    background: rgba(34, 197, 94, 0.85);
-    color: white;
+    border-left: 3px solid $success-color;
+
+    .toast-icon {
+      color: $success-color;
+    }
   }
   &--info {
-    background: rgba(59, 130, 246, 0.85);
-    color: white;
+    border-left: 3px solid $text-primary;
+
+    .toast-icon {
+      color: $signal-color;
+    }
   }
 }
 
@@ -91,18 +102,21 @@ const { message, hide, triggerAction } = useAppRuntime().toast
 
 .toast__action {
   flex-shrink: 0;
-  border: none;
+  border: 1px solid $border-color;
   border-radius: 999px;
   padding: 4px 10px;
-  background: rgba(255, 255, 255, 0.18);
-  color: inherit;
+  background: $bg-subtle;
+  color: $text-primary;
   font-size: $font-xs;
-  font-weight: 700;
+  font-weight: 600;
   cursor: pointer;
-  transition: background-color $transition-fast;
+  transition:
+    background-color $transition-fast,
+    border-color $transition-fast;
 
   &:hover {
-    background: rgba(255, 255, 255, 0.28);
+    background: rgba(24, 24, 27, 0.1);
+    border-color: $border-light;
   }
 }
 

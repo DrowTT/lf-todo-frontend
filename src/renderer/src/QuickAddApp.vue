@@ -4,6 +4,7 @@ import { X } from 'lucide-vue-next'
 import { useAutoHeight } from './composables/useAutoHeight'
 import { useQuickAddComposer } from './composables/useQuickAddComposer'
 import { getCategoryDisplayName } from './utils/taskNavigation'
+import { isImeComposing } from './utils/ime'
 
 const QUICK_ADD_WINDOW_MIN_HEIGHT = 140
 
@@ -126,6 +127,10 @@ function handleQuickAddSessionRequested(): void {
 }
 
 function handleKeydown(event: KeyboardEvent): void {
+  if (isImeComposing(event)) {
+    return
+  }
+
   if (event.key === 'Escape') {
     event.preventDefault()
 
@@ -271,7 +276,7 @@ onUnmounted(() => {
   gap: 10px;
   min-height: 100%;
   padding: 0 12px 12px;
-  background: linear-gradient(180deg, #f8fbff 0%, #f3f7fb 100%);
+  background: $bg-deep;
   color: $text-primary;
   box-sizing: border-box;
   overflow: hidden;
@@ -283,8 +288,8 @@ onUnmounted(() => {
     gap: 10px;
     margin: 0 -12px;
     padding: 12px 14px 10px;
-    border-bottom: 1px solid rgba(15, 23, 42, 0.08);
-    background: linear-gradient(180deg, rgba(#ffffff, 0.94) 0%, rgba(#f6f9fd, 0.88) 100%);
+    border-bottom: 1px solid $border-subtle;
+    background: $bg-primary;
     -webkit-app-region: drag;
   }
 
@@ -294,10 +299,10 @@ onUnmounted(() => {
     min-height: 24px;
     padding: 0 10px;
     border-radius: 999px;
-    background: rgba($accent-color, 0.08);
-    color: $accent-color;
+    background: $bg-subtle;
+    color: $text-primary;
     font-size: 11px;
-    font-weight: 700;
+    font-weight: 600;
     letter-spacing: 0.04em;
     text-transform: uppercase;
   }
@@ -309,9 +314,9 @@ onUnmounted(() => {
     justify-content: center;
     width: 28px;
     height: 28px;
-    border: 1px solid rgba(15, 23, 42, 0.08);
-    border-radius: 9px;
-    background: rgba(#ffffff, 0.72);
+    border: 1px solid $border-color;
+    border-radius: 8px;
+    background: $bg-elevated;
     color: $text-secondary;
     cursor: pointer;
     transition:
@@ -320,8 +325,8 @@ onUnmounted(() => {
       color $transition-fast;
 
     &:hover {
-      border-color: rgba(15, 23, 42, 0.12);
-      background: rgba(15, 23, 42, 0.04);
+      border-color: $border-light;
+      background: $bg-subtle;
       color: $text-primary;
     }
   }
@@ -331,10 +336,10 @@ onUnmounted(() => {
     flex-direction: column;
     gap: 8px;
     padding: 10px 12px;
-    border: 1px solid rgba(15, 23, 42, 0.08);
-    border-radius: 14px;
-    background: rgba(#ffffff, 0.94);
-    box-shadow: 0 8px 24px rgba(15, 23, 42, 0.05);
+    border: 1px solid $border-color;
+    border-radius: 12px;
+    background: $bg-elevated;
+    box-shadow: $shadow-card;
     transition:
       border-color $transition-fast,
       box-shadow $transition-fast,
@@ -342,13 +347,13 @@ onUnmounted(() => {
     -webkit-app-region: no-drag;
 
     &:focus-within {
-      border-color: rgba(15, 23, 42, 0.1);
-      box-shadow: 0 10px 26px rgba(15, 23, 42, 0.06);
-      background: #fff;
+      border-color: rgba(24, 24, 27, 0.28);
+      box-shadow: 0 0 0 3px rgba(24, 24, 27, 0.05);
+      background: $bg-elevated;
     }
 
     &--error {
-      border-color: rgba($danger-color, 0.35);
+      border-color: rgba($danger-color, 0.4);
     }
   }
 
@@ -359,13 +364,18 @@ onUnmounted(() => {
     width: fit-content;
     min-height: 26px;
     padding: 0 10px;
-    border: 1px solid rgba($accent-color, 0.15);
+    border: 1px solid $border-color;
     border-radius: 999px;
-    background: rgba($accent-color, 0.08);
-    color: $accent-color;
+    background: $bg-subtle;
+    color: $text-primary;
     font-size: 12px;
     font-weight: 600;
     cursor: pointer;
+
+    &:hover {
+      border-color: $border-light;
+      background: rgba(24, 24, 27, 0.08);
+    }
   }
 
   &__input {

@@ -68,7 +68,7 @@ watch(
   left: 0;
   right: 0;
   bottom: 0;
-  background-color: rgba(15, 23, 42, 0.35);
+  background-color: rgba(24, 24, 27, 0.26);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   z-index: $z-modal;
@@ -91,10 +91,10 @@ watch(
 .dialog-content {
   min-width: 320px;
   max-width: 420px;
-  background: rgba(255, 255, 255, 0.65);
-  backdrop-filter: blur(24px) saturate(1.6);
-  -webkit-backdrop-filter: blur(24px) saturate(1.6);
-  border: 1px solid rgba(255, 255, 255, 0.5);
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(24px) saturate(1.2);
+  -webkit-backdrop-filter: blur(24px) saturate(1.2);
+  border: 1px solid $border-color;
   border-radius: $radius-xl;
   box-shadow: $shadow-popover;
   padding: $spacing-2xl;
@@ -129,12 +129,13 @@ watch(
   border: none;
 
   &--cancel {
-    background: rgba(0, 0, 0, 0.05);
+    background: $bg-elevated;
     color: $text-secondary;
     border: 1px solid $border-color;
 
     &:hover {
-      background: rgba(0, 0, 0, 0.08);
+      background: $bg-subtle;
+      border-color: $border-light;
       color: $text-primary;
     }
   }
@@ -145,7 +146,7 @@ watch(
 
     &:hover {
       background: $accent-hover;
-      box-shadow: 0 0 12px $accent-glow;
+      box-shadow: $shadow-sm;
     }
   }
 }

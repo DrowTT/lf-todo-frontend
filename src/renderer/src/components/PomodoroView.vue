@@ -168,13 +168,13 @@ onUnmounted(() => {
           <defs>
             <!-- 进度弧渐变 -->
             <linearGradient id="progressGradient" x1="0%" y1="0%" x2="100%" y2="100%">
-              <stop offset="0%" stop-color="#3b82f6" />
-              <stop offset="100%" stop-color="#2563eb" />
+              <stop offset="0%" stop-color="#18181b" />
+              <stop offset="100%" stop-color="#4f46e5" />
             </linearGradient>
             <!-- 运行态光晕渐变 -->
             <radialGradient id="glowGradient" cx="50%" cy="50%" r="50%">
-              <stop offset="0%" stop-color="rgba(37, 99, 235, 0.08)" />
-              <stop offset="100%" stop-color="rgba(37, 99, 235, 0)" />
+              <stop offset="0%" stop-color="rgba(79, 70, 229, 0.07)" />
+              <stop offset="100%" stop-color="rgba(79, 70, 229, 0)" />
             </radialGradient>
           </defs>
 
@@ -327,7 +327,7 @@ onUnmounted(() => {
 
 /* ============================================
  * 番茄钟 — Focused Zen 沉浸式专注仪表盘
- * 垂直居中单列布局，Arctic Blue 设计系统
+ * 垂直居中单列布局，石墨极简设计系统
  * ============================================ */
 
 .pomo {
@@ -338,14 +338,14 @@ onUnmounted(() => {
   flex: 1;
   height: 100%;
   overflow-y: auto;
-  background: $bg-deep;
-  padding: $spacing-xl $spacing-2xl $spacing-lg;
+  background: $bg-primary;
+  padding: 28px $spacing-2xl $spacing-lg;
   gap: 0;
   transition: background-color 0.6s ease;
 
-  /* 运行态：背景微调至更深的蓝灰色，增强沉浸感 */
+  /* 运行态：背景微沉一阶柔和雾白，增强沉浸感 */
   &--running {
-    background: #eaf0f8;
+    background: #f6f6f9;
   }
 }
 
@@ -360,8 +360,8 @@ onUnmounted(() => {
   border-radius: 50%;
   background: radial-gradient(
     circle,
-    rgba($accent-color, 0.06) 0%,
-    rgba($accent-color, 0.02) 40%,
+    rgba($signal-color, 0.055) 0%,
+    rgba(24, 24, 27, 0.02) 42%,
     transparent 70%
   );
   pointer-events: none;
@@ -387,22 +387,24 @@ onUnmounted(() => {
   justify-content: space-between;
   flex-shrink: 0;
   width: 100%;
-  max-width: 480px;
+  max-width: 520px;
   margin-bottom: $spacing-sm;
+  -webkit-app-region: drag;
 }
 
 .pomo__header-actions {
   display: inline-flex;
   align-items: center;
   gap: 10px;
+  -webkit-app-region: no-drag;
 }
 
 .pomo__title {
   margin: 0;
-  font-size: $font-lg;
+  font-size: 22px;
   font-weight: 700;
   color: $text-primary;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.025em;
 }
 
 .pomo__status-pill {
@@ -411,7 +413,7 @@ onUnmounted(() => {
   gap: 6px;
   padding: 4px 12px;
   border-radius: 100px;
-  background: rgba($accent-color, 0.05);
+  background: $bg-subtle;
   color: $text-muted;
   font-size: $font-xs;
   font-weight: 600;
@@ -419,8 +421,8 @@ onUnmounted(() => {
   transition: all $transition-normal;
 
   &--active {
-    background: rgba($accent-color, 0.1);
-    color: $accent-color;
+    background: $signal-soft;
+    color: $signal-color;
   }
 }
 
@@ -434,9 +436,9 @@ onUnmounted(() => {
   gap: 6px;
   height: 28px;
   padding: 0 10px;
-  border: 1px solid rgba(37, 99, 235, 0.08);
+  border: 1px solid $border-color;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.62);
+  background: rgba(255, 255, 255, 0.78);
   color: $text-secondary;
   font-size: $font-xs;
   font-weight: 600;
@@ -451,10 +453,10 @@ onUnmounted(() => {
 
   &:hover:not(:disabled),
   &--open {
-    color: $accent-color;
-    background: rgba(255, 255, 255, 0.88);
-    border-color: rgba(37, 99, 235, 0.16);
-    box-shadow: 0 8px 18px rgba(15, 23, 42, 0.05);
+    color: $text-primary;
+    background: $bg-elevated;
+    border-color: $border-light;
+    box-shadow: $shadow-sm;
   }
 
   &:disabled {
@@ -488,11 +490,9 @@ onUnmounted(() => {
   min-width: 108px;
   padding: 6px;
   background: rgba(255, 255, 255, 0.96);
-  border: 1px solid rgba(226, 232, 240, 0.9);
+  border: 1px solid $border-color;
   border-radius: 14px;
-  box-shadow:
-    0 18px 40px rgba(15, 23, 42, 0.08),
-    0 2px 8px rgba(15, 23, 42, 0.04);
+  box-shadow: $shadow-popover;
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
   z-index: 5;
@@ -516,13 +516,13 @@ onUnmounted(() => {
     color $transition-fast;
 
   &:hover {
-    background: rgba(37, 99, 235, 0.06);
-    color: $accent-color;
+    background: $bg-subtle;
+    color: $text-primary;
   }
 
   &--active {
-    background: rgba(37, 99, 235, 0.09);
-    color: $accent-color;
+    background: rgba(24, 24, 27, 0.08);
+    color: $text-primary;
   }
 }
 
@@ -530,7 +530,7 @@ onUnmounted(() => {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: $accent-color;
+  background: $signal-color;
   animation: status-pulse 1.8s ease-in-out infinite;
 }
 
@@ -538,11 +538,11 @@ onUnmounted(() => {
   0%,
   100% {
     opacity: 0.4;
-    box-shadow: 0 0 0 0 rgba($accent-color, 0.3);
+    box-shadow: 0 0 0 0 rgba($signal-color, 0.3);
   }
   50% {
     opacity: 1;
-    box-shadow: 0 0 0 4px rgba($accent-color, 0);
+    box-shadow: 0 0 0 4px rgba($signal-color, 0);
   }
 }
 
@@ -579,13 +579,13 @@ onUnmounted(() => {
 }
 
 .pomo__ring-track {
-  stroke: $border-color;
-  opacity: 0.5;
+  stroke: rgba(24, 24, 27, 0.08);
+  opacity: 1;
 }
 
 .pomo__ring-progress {
   transition: stroke-dashoffset 1s linear;
-  opacity: 0.85;
+  opacity: 0.9;
 
   &--running {
     opacity: 1;
@@ -593,7 +593,7 @@ onUnmounted(() => {
 }
 
 .pomo__ring-glow {
-  stroke: rgba($accent-color, 0.08);
+  stroke: rgba($signal-color, 0.09);
   transition: stroke-dashoffset 1s linear;
   animation: ring-pulse 2.8s ease-in-out infinite;
 }
@@ -627,8 +627,8 @@ onUnmounted(() => {
   max-width: 150px;
   padding: 3px 10px;
   border-radius: 100px;
-  background: $accent-soft;
-  color: $accent-color;
+  background: $bg-subtle;
+  color: $text-secondary;
   font-size: $font-xs;
   font-weight: 600;
 
@@ -650,7 +650,7 @@ onUnmounted(() => {
   transition: color 0.3s ease;
 
   .pomo--running & {
-    color: $accent-color;
+    color: $text-primary;
   }
 }
 
@@ -707,11 +707,11 @@ onUnmounted(() => {
 .pomo__btn--start {
   color: #fff;
   background: $accent-color;
-  box-shadow: 0 6px 20px rgba($accent-color, 0.2);
+  box-shadow: $shadow-md;
 
   &:not(:disabled):hover {
     background: $accent-hover;
-    box-shadow: 0 8px 24px rgba($accent-color, 0.28);
+    box-shadow: $shadow-lg;
   }
 }
 
@@ -753,18 +753,15 @@ onUnmounted(() => {
 
 .pomo__stat-icon {
   flex-shrink: 0;
+  color: $text-muted;
 
   &--today {
-    color: #ea580c;
+    color: $pomodoro-color;
   }
-  &--week {
-    color: #7c3aed;
-  }
-  &--total {
-    color: $accent-color;
-  }
+  &--week,
+  &--total,
   &--task {
-    color: $success-color;
+    color: $text-secondary;
   }
 }
 
@@ -866,8 +863,8 @@ onUnmounted(() => {
   height: 16px;
   margin-top: 2px;
   border-radius: 50%;
-  background: rgba($accent-color, 0.06);
-  color: $accent-color;
+  background: $bg-subtle;
+  color: $text-secondary;
   font-size: 10px;
   font-weight: 700;
 }
