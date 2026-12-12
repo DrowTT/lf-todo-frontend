@@ -1,16 +1,15 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
-import { ArrowUp, Plus } from 'lucide-vue-next'
+import { CornerDownLeft, Plus } from 'lucide-vue-next'
 import { DEFAULT_TASK_PRIORITY } from '../../../shared/constants/task'
 import type { TaskDueState, TaskPriority } from '../../../shared/types/models'
 import { useAppFacade } from '../app/facade/useAppFacade'
 import { useAutoHeight } from '../composables/useAutoHeight'
 import { isPlainEnterKey, isPlainEscapeKey } from '../utils/ime'
 import { useAppSessionStore } from '../store/appSession'
-import { INBOX_CAPTURE_LABEL } from '../utils/taskNavigation'
 import TaskDueDatePicker from './TaskDueDatePicker.vue'
 import TaskPriorityPicker from './TaskPriorityPicker.vue'
-import { cloneTaskDueState, EMPTY_TASK_DUE_STATE } from '../utils/taskDue'
+import { cloneTaskDueState, EMPTY_TASK_DUE_STATE, hasTaskDue } from '../utils/taskDue'
 
 const app = useAppFacade()
 const appSessionStore = useAppSessionStore()
@@ -23,11 +22,8 @@ const priority = ref<TaskPriority>(
 const textareaRef = ref<HTMLTextAreaElement | null>(null)
 const { adjustHeight, resetHeight } = useAutoHeight(textareaRef)
 
-const isSystemTaskView = computed(() => app.isSystemTaskViewActive.value)
-const placeholderText = computed(() =>
-  isSystemTaskView.value ? `添加待办到${INBOX_CAPTURE_LABEL}...` : '添加新的待办事项...'
-)
 const hasContent = computed(() => content.value.trim().length > 0)
+const hasDueDate = computed(() => hasTaskDue(dueState.value))
 const isSubmitting = computed(() => app.isLoading.value || app.taskStore.isCreatingTask)
 
 const handleSubmit = async () => {
@@ -99,16 +95,16 @@ watch(priority, (value) => {
 
 <template>
   <div class="todo-input">
-    <div class="todo-input__wrapper">
+    <div class="todo-input__line">
       <span class="todo-input__lead-icon" aria-hidden="true">
-        <Plus :size="16" :stroke-width="2" />
+        <Plus :size="15" :stroke-width="2" />
       </span>
       <textarea
         ref="textareaRef"
         v-model="content"
         rows="1"
         class="todo-input__field"
-        :placeholder="placeholderText"
+        placeholder="写下新的待办..."
         maxlength="100"
         :disabled="isSubmitting"
         @input="adjustHeight"
@@ -122,20 +118,20 @@ watch(priority, (value) => {
         />
         <TaskDueDatePicker
           :due-state="dueState"
-          variant="input"
+          :variant="hasDueDate ? 'input' : 'icon'"
           align="right"
-          empty-label="截止日期"
+          empty-label="日期"
           :disabled="isSubmitting"
           @apply="handleDueApply"
         />
         <button
-          v-tooltip="'添加待办（Enter）'"
-          class="todo-input__btn"
-          :class="{ 'todo-input__btn--active': hasContent && !isSubmitting }"
-          :disabled="!hasContent || isSubmitting"
+          v-if="hasContent"
+          v-tooltip="'回车添加'"
+          class="todo-input__confirm"
+          :disabled="isSubmitting"
           @click="handleSubmit"
         >
-          <ArrowUp :size="15" :stroke-width="2.2" />
+          <CornerDownLeft :size="13" :stroke-width="2.2" />
         </button>
       </div>
     </div>
@@ -145,35 +141,21 @@ watch(priority, (value) => {
 <style scoped lang="scss">
 @use '../styles/variables' as *;
 
+/* 手账式极简新建行 — 去 Prompt 对话框与向上箭头，直接落于便签纸面 */
 .todo-input {
-  padding: 4px 32px 14px;
+  padding: 0 15px 8px 22px;
   background: $bg-primary;
 
-  &__wrapper {
+  &__line {
     display: flex;
     align-items: center;
-    gap: 4px;
-    padding: 4px 6px 4px 12px;
-    border: 1px solid rgba(24, 24, 27, 0.13);
-    border-radius: 10px;
-    background: $bg-elevated;
-    box-shadow: 0 1px 2px rgba(24, 24, 27, 0.04);
-    transition:
-      border-color $transition-normal,
-      box-shadow $transition-normal,
-      background-color $transition-normal;
-
-    &:hover {
-      border-color: rgba(24, 24, 27, 0.22);
-      box-shadow: 0 2px 6px rgba(24, 24, 27, 0.05);
-    }
+    gap: 6px;
+    padding: 4px 0 7px;
+    border-bottom: 1px solid rgba(24, 24, 27, 0.09);
+    transition: border-color $transition-fast;
 
     &:focus-within {
-      border-color: rgba(24, 24, 27, 0.34);
-      box-shadow:
-        0 2px 8px rgba(24, 24, 27, 0.06),
-        0 0 0 3px rgba(24, 24, 27, 0.05);
-      background: $bg-elevated;
+      border-bottom-color: rgba(24, 24, 27, 0.34);
 
       .todo-input__lead-icon {
         color: $text-primary;
@@ -185,8 +167,10 @@ watch(priority, (value) => {
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    width: 18px;
+    height: 18px;
     flex-shrink: 0;
-    color: $text-secondary;
+    color: $text-muted;
     transition: color $transition-fast;
   }
 
@@ -196,7 +180,7 @@ watch(priority, (value) => {
     background: transparent;
     color: $text-primary;
     font-size: $font-md;
-    padding: 7px 8px;
+    padding: 3px 2px;
     border: none;
     border-radius: 0;
     outline: none;
@@ -221,44 +205,30 @@ watch(priority, (value) => {
     flex-shrink: 0;
   }
 
-  &__btn {
+  &__confirm {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 28px;
-    height: 28px;
-    margin-left: 4px;
+    width: 24px;
+    height: 24px;
+    margin-left: 2px;
     flex-shrink: 0;
     border: none;
-    border-radius: 7px;
-    background: $bg-subtle;
-    color: $text-muted;
-    cursor: not-allowed;
+    border-radius: 6px;
+    background: $accent-color;
+    color: #ffffff;
+    cursor: pointer;
     transition:
       background-color $transition-fast,
-      color $transition-fast,
       opacity $transition-fast;
 
-    &--active {
-      background: $accent-color;
-      color: #ffffff;
-      cursor: pointer;
-
-      &:hover {
-        background: $accent-hover;
-      }
-
-      &:active svg {
-        transform: scale(0.86);
-      }
+    &:hover:not(:disabled) {
+      background: $accent-hover;
     }
 
-    svg {
-      transition: transform $transition-fast;
-    }
-
-    &:disabled:not(.todo-input__btn--active) {
-      opacity: 0.7;
+    &:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
     }
   }
 }

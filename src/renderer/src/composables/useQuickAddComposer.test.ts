@@ -1,65 +1,93 @@
-import { describe, expect, it, vi } from 'vitest'
-import { useQuickAddComposer } from './useQuickAddComposer'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { QUICK_ADD_NO_CATEGORY_HINT, useQuickAddComposer } from './useQuickAddComposer'
 import { createCategory, createTask } from '../test/factories'
+import type { Category } from '../../../shared/types/models'
 
-describe('useQuickAddComposer 自动化主链', () => {
-  it('无分类前缀时提交到默认暂存区', async () => {
-    const inbox = createCategory({ id: 1, name: '全部', is_system: true })
-    const task = createTask({ id: 9, content: '快速捕获', category_id: 1 })
-    vi.stubGlobal('window', {
-      api: {
-        db: { getCategories: vi.fn().mockResolvedValue([inbox]) },
-        quickAdd: {
-          submit: vi.fn().mockResolvedValue({ task, category: inbox, categoryCreated: false })
-        }
-      },
-      localStorage
-    })
+const systemCategory = createCategory()
+const workCategory = createCategory({ id: 2, name: '工作', is_system: false })
 
-    const composer = useQuickAddComposer()
+function setupQuickAdd(categories: Category[]) {
+  const submit = vi.fn().mockImplementation(async ({ categoryId, categoryName, content }) => {
+    const category = categoryName
+      ? createCategory({ id: 4, name: categoryName, is_system: false })
+      : categories.find((item) => item.id === categoryId)!
+    return {
+      task: createTask({ id: 9, content, category_id: category.id }),
+      category,
+      categoryCreated: categoryName !== null
+    }
+  })
+
+  vi.stubGlobal('window', {
+    api: {
+      db: { getCategories: vi.fn().mockResolvedValue(categories) },
+      quickAdd: { submit }
+    },
+    localStorage
+  })
+
+  return { composer: useQuickAddComposer(), submit }
+}
+
+afterEach(() => vi.unstubAllGlobals())
+
+describe('useQuickAddComposer 自定义分类', () => {
+  it('无分类前缀时提交到第一个自定义分类', async () => {
+    const { composer, submit } = setupQuickAdd([
+      systemCategory,
+      workCategory,
+      createCategory({ id: 3, name: '生活', is_system: false })
+    ])
     await composer.loadCategories()
     composer.draft.value = '快速捕获'
 
-    const result = await composer.submit()
-
-    expect(window.api.quickAdd.submit).toHaveBeenCalledWith({
+    expect(composer.categories.value.map((category) => category.id)).toEqual([2, 3])
+    expect(composer.defaultCategoryLabel.value).toBe('工作')
+    expect((await composer.submit())?.task.category_id).toBe(workCategory.id)
+    expect(submit).toHaveBeenCalledWith({
       content: '快速捕获',
-      categoryId: 1,
+      categoryId: workCategory.id,
       categoryName: null
     })
-    expect(result?.task.id).toBe(9)
-    expect(composer.draft.value).toBe('')
   })
 
-  it('分类前缀可确认为新分类并随提交传递分类名', async () => {
-    const inbox = createCategory({ id: 1 })
-    const newCategory = createCategory({ id: 2, name: '项目', is_system: false })
-    vi.stubGlobal('window', {
-      api: {
-        db: { getCategories: vi.fn().mockResolvedValue([inbox]) },
-        quickAdd: {
-          submit: vi.fn().mockResolvedValue({
-            task: createTask({ id: 12, category_id: 2 }),
-            category: newCategory,
-            categoryCreated: true
-          })
-        }
-      },
-      localStorage
-    })
+  it('没有自定义分类时保留待办内容并提示如何创建分类', async () => {
+    const { composer, submit } = setupQuickAdd([systemCategory])
+    await composer.loadCategories()
+    composer.draft.value = '尚未选择分类'
 
-    const composer = useQuickAddComposer()
+    expect(composer.defaultCategory.value).toBeNull()
+    expect(await composer.submit()).toBeNull()
+    expect(composer.errorMessage.value).toBe(QUICK_ADD_NO_CATEGORY_HINT)
+    expect(composer.draft.value).toBe('尚未选择分类')
+    expect(submit).not.toHaveBeenCalled()
+  })
+
+  it('系统分类名称不会成为匹配、新分类或提交目标', async () => {
+    const legacyCategory = createCategory({ name: '全部' })
+    const { composer, submit } = setupQuickAdd([legacyCategory, workCategory])
+    await composer.loadCategories()
+
+    for (const name of ['暂存区', '全部']) {
+      composer.draft.value = `#${name} 新待办`
+      expect(composer.previewMatches.value).toEqual([])
+      expect(composer.resolution.value.kind).toBe('unavailable')
+      expect(await composer.submit()).toBeNull()
+    }
+    expect(submit).not.toHaveBeenCalled()
+  })
+
+  it('没有自定义分类时可以用前缀创建分类并提交', async () => {
+    const { composer, submit } = setupQuickAdd([systemCategory])
     await composer.loadCategories()
     composer.draft.value = '#项目 推进自动化测试'
 
-    const result = await composer.submit()
-
-    expect(window.api.quickAdd.submit).toHaveBeenCalledWith({
+    expect((await composer.submit())?.categoryCreated).toBe(true)
+    expect(composer.selectedCategory.value?.name).toBe('项目')
+    expect(submit).toHaveBeenCalledWith({
       content: '推进自动化测试',
       categoryId: null,
       categoryName: '项目'
     })
-    expect(result?.categoryCreated).toBe(true)
-    expect(composer.selectedCategory.value?.id).toBe(2)
   })
 })

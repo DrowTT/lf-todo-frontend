@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { Plus } from 'lucide-vue-next'
 import { useAutoHeight } from '../composables/useAutoHeight'
 import { isPlainEnterKey, isPlainEscapeKey } from '../utils/ime'
 import { useAppSessionStore } from '../store/appSession'
@@ -61,7 +62,7 @@ watch(content, (value) => {
       :class="{ 'sub-add__prompt--active': isPromptActive }"
       aria-hidden="true"
     >
-      &gt;
+      <Plus :size="12" :stroke-width="2.1" />
     </span>
     <textarea
       ref="textareaRef"
@@ -122,9 +123,8 @@ watch(content, (value) => {
 }
 
 .sub-add__prompt--active {
-  color: rgba($accent-color, 0.78);
+  color: $text-primary;
   opacity: 1;
-  transform: translateX(1px);
 }
 
 .sub-add__input {

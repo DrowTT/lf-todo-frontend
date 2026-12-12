@@ -9,7 +9,6 @@ import {
   MonitorOff,
   Power,
   RefreshCw,
-  Settings,
   Trash2,
   Upload
 } from 'lucide-vue-next'
@@ -324,7 +323,6 @@ onUnmounted(() => {
     <div class="settings-view__header">
       <div class="settings-view__shell settings-view__shell--header">
         <div class="settings-view__header-left">
-          <Settings :size="18" class="settings-view__header-icon" />
           <h2 class="settings-view__title">设置</h2>
         </div>
         <span v-if="settingsStatusText" class="settings-view__meta">
@@ -708,8 +706,10 @@ onUnmounted(() => {
     border-bottom: 1px solid $border-subtle;
     background: $bg-primary;
     flex-shrink: 0;
-    padding: 28px clamp($spacing-lg, 3vw, $spacing-2xl) 14px;
-    -webkit-app-region: drag;
+    height: 38px;
+    padding: 2px 14px 8px 22px;
+    display: flex;
+    align-items: center;
   }
 
   &__shell {
@@ -743,16 +743,17 @@ onUnmounted(() => {
 
   &__title {
     margin: 0;
-    font-size: 22px;
+    font-size: 20px;
     font-weight: 700;
     letter-spacing: -0.025em;
+    line-height: 1.25;
     color: $text-primary;
   }
 
   &__meta {
     font-size: $font-xs;
     color: $text-muted;
-    max-width: 240px;
+    max-width: 160px;
     text-align: right;
     white-space: nowrap;
     overflow: hidden;
@@ -762,14 +763,15 @@ onUnmounted(() => {
   &__body {
     flex: 1;
     min-height: 0;
-    overflow-y: auto;
+    overflow-x: hidden;
+    overflow-y: scroll;
+    scrollbar-gutter: stable;
     width: 100%;
-    padding: $spacing-xl clamp($spacing-lg, 3vw, $spacing-2xl) $spacing-2xl;
+    padding: 12px 9px 28px 14px;
     overscroll-behavior: contain;
-    /* 限制内容最大宽度，大屏时不会拉伸过宽 */
 
     &::-webkit-scrollbar {
-      width: 8px;
+      width: 5px;
     }
 
     &::-webkit-scrollbar-track {
@@ -777,8 +779,16 @@ onUnmounted(() => {
     }
 
     &::-webkit-scrollbar-thumb {
-      background: rgba(24, 24, 27, 0.14);
+      background: transparent;
       border-radius: 999px;
+    }
+
+    &:hover::-webkit-scrollbar-thumb {
+      background: rgba(24, 24, 27, 0.14);
+    }
+
+    &::-webkit-scrollbar-thumb:hover {
+      background: rgba(24, 24, 27, 0.28);
     }
   }
 }
@@ -795,7 +805,7 @@ onUnmounted(() => {
     display: flex;
     align-items: center;
     gap: 6px;
-    padding: $spacing-md $spacing-lg;
+    padding: 10px 12px;
     border-bottom: 1px solid $border-subtle;
     font-size: $font-xs;
     font-weight: 600;
@@ -811,10 +821,11 @@ onUnmounted(() => {
 
 .settings-item {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: $spacing-md;
-  padding: $spacing-md $spacing-lg;
+  gap: 8px 12px;
+  padding: 11px 12px;
   border-bottom: 1px solid $border-subtle;
   flex-shrink: 0;
 
@@ -827,6 +838,7 @@ onUnmounted(() => {
   }
 
   &__info {
+    flex: 1 1 130px;
     display: flex;
     flex-direction: column;
     gap: 2px;
@@ -836,7 +848,7 @@ onUnmounted(() => {
   &__label {
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: 5px;
     font-size: $font-sm;
     color: $text-primary;
     font-weight: 500;
@@ -845,21 +857,24 @@ onUnmounted(() => {
   &__desc {
     font-size: $font-xs;
     color: $text-muted;
-    line-height: 1.4;
+    line-height: 1.45;
   }
 
   &__inline-icon {
     color: $text-muted;
+    flex-shrink: 0;
   }
 
   &__action-btn {
-    padding: 6px 14px;
+    padding: 5px 11px;
     border-radius: $radius-md;
     border: 1px solid $border-color;
     background: $bg-elevated;
     color: $text-primary;
     font-size: $font-xs;
     font-weight: 600;
+    white-space: nowrap;
+    flex-shrink: 0;
     cursor: pointer;
     box-shadow: $shadow-sm;
     transition:
@@ -925,10 +940,11 @@ onUnmounted(() => {
 
 .hotkey-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: $spacing-md;
-  padding: 10px $spacing-lg;
+  gap: 6px 10px;
+  padding: 10px 12px;
   border-bottom: 1px solid $border-subtle;
 
   &:last-child {
@@ -944,6 +960,8 @@ onUnmounted(() => {
   }
 
   &__info {
+    flex: 1 1 130px;
+    min-width: 0;
     display: flex;
     flex-direction: column;
     gap: 2px;
@@ -973,6 +991,8 @@ onUnmounted(() => {
     display: flex;
     align-items: center;
     gap: 6px;
+    flex-shrink: 0;
+    white-space: nowrap;
   }
 }
 
@@ -988,6 +1008,8 @@ onUnmounted(() => {
   color: $text-secondary;
   font-size: 11px;
   font-weight: 600;
+  white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
 
   &--recording {
@@ -1007,6 +1029,8 @@ onUnmounted(() => {
   background: transparent;
   color: $text-muted;
   font-size: 10px;
+  white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
 
   &--cancel:hover {
@@ -1015,9 +1039,11 @@ onUnmounted(() => {
 }
 
 .hotkey-tag {
-  font-size: 9px;
-  font-weight: 700;
+  font-size: 10px;
+  font-weight: 600;
   color: $text-muted;
+  white-space: nowrap;
+  flex-shrink: 0;
   text-transform: uppercase;
 }
 
@@ -1027,19 +1053,23 @@ onUnmounted(() => {
   background: transparent;
   color: $text-muted;
   border-radius: $radius-sm;
-  padding: 4px 8px;
+  padding: 3px 7px;
   font-size: 10px;
+  white-space: nowrap;
+  flex-shrink: 0;
   cursor: pointer;
 }
 
 .cleanup-days-selector {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
 
   &__text {
     font-size: $font-xs;
     color: $text-secondary;
+    white-space: nowrap;
   }
 }
 
@@ -1254,11 +1284,12 @@ onUnmounted(() => {
   display: block;
 
   &__row {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: $spacing-md;
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 8px 10px;
     align-items: center;
-    min-height: 40px;
+    min-height: 36px;
   }
 
   &__main {

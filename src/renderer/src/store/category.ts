@@ -12,7 +12,7 @@ import {
 
 // ─── localStorage 持久化封装 ──────────────────────────────────────
 // 统一使用 lf-todo: 前缀（与 useSidebarResize.ts、subtask store 保持一致的命名规范）
-export const CURRENT_CATEGORY_STORAGE_KEY = 'lf-todo:current-category-id'
+const CURRENT_CATEGORY_STORAGE_KEY = 'lf-todo:current-category-id'
 
 const persistence = {
   get: () => readStoredNumber(CURRENT_CATEGORY_STORAGE_KEY),
@@ -35,7 +35,11 @@ const CATEGORY_OPERATION_TYPES = {
  */
 export const useCategoryStore = defineStore('category', () => {
   const categories = ref<Category[]>([])
-  const currentCategoryId = ref<number | null>(null)
+  const lastCustomCategoryId = ref(persistence.get())
+  const customCategories = computed(() => categories.value.filter((category) => !category.is_system))
+  const preferredCategoryId = computed(
+    () => findCustomCategory(lastCustomCategoryId.value)?.id ?? customCategories.value[0]?.id ?? null
+  )
 
   const { repositories, toast } = useAppRuntime()
   const categoryRepository = repositories.category
@@ -43,10 +47,6 @@ export const useCategoryStore = defineStore('category', () => {
     hasPendingOperation({ type: CATEGORY_OPERATION_TYPES.reorder })
   )
 
-  /**
-   * 仅刷新分类列表，不触碰 currentCategoryId（优化 #4）
-   * addCategory / deleteCategory / updateCategory 均调此方法
-   */
   async function _loadList() {
     try {
       categories.value = await categoryRepository.getCategories()
@@ -56,51 +56,21 @@ export const useCategoryStore = defineStore('category', () => {
     }
   }
 
-  function selectFallbackCategory(): boolean {
-    const firstCategoryId = categories.value[0]?.id ?? null
-    currentCategoryId.value = firstCategoryId
-
-    if (firstCategoryId === null) {
-      persistence.clear()
-      return false
-    }
-
-    persistence.set(firstCategoryId)
-    return true
+  function findCustomCategory(id: number | null): Category | null {
+    return customCategories.value.find((category) => category.id === id) ?? null
   }
 
-  /**
-   * 加载列表并恢复历史选中分类（应用初始化时调用一次）
-   * 返回 true 表示已有有效选中分类
-   */
-  async function fetchCategories(): Promise<boolean> {
+  function clearMissingCustomCategory() {
+    if (lastCustomCategoryId.value !== null && !findCustomCategory(lastCustomCategoryId.value)) {
+      lastCustomCategoryId.value = null
+      persistence.clear()
+    }
+  }
+
+  async function fetchCategories() {
     try {
       await _loadList()
-
-      const savedId = persistence.get()
-      if (savedId) {
-        if (categories.value.find((c) => c.id === savedId)) {
-          currentCategoryId.value = savedId
-          return true
-        }
-      }
-
-      if (currentCategoryId.value) {
-        const hasCurrentCategory = categories.value.some(
-          (category) => category.id === currentCategoryId.value
-        )
-        if (hasCurrentCategory) {
-          return true
-        }
-      }
-
-      if (!currentCategoryId.value && categories.value.length > 0) {
-        currentCategoryId.value = categories.value[0].id
-        persistence.set(currentCategoryId.value)
-        return true
-      }
-
-      return selectFallbackCategory()
+      clearMissingCustomCategory()
     } catch (e) {
       console.error('[categoryStore] fetchCategories 失败:', e)
       toast.show('加载分类列表失败，请重试')
@@ -110,12 +80,9 @@ export const useCategoryStore = defineStore('category', () => {
 
   async function addCategory(name: string) {
     try {
-      await categoryRepository.createCategory(name)
+      const category = await categoryRepository.createCategory(name)
       await _loadList()
-      if (categories.value.length > 0) {
-        currentCategoryId.value = categories.value[categories.value.length - 1].id
-        persistence.set(currentCategoryId.value)
-      }
+      return category
     } catch (e) {
       console.error('[categoryStore] addCategory 失败:', e)
       toast.show('创建分类失败，请重试')
@@ -127,9 +94,7 @@ export const useCategoryStore = defineStore('category', () => {
     try {
       await categoryRepository.deleteCategory(id)
       await _loadList()
-      if (currentCategoryId.value === id) {
-        selectFallbackCategory()
-      }
+      clearMissingCustomCategory()
     } catch (e) {
       console.error('[categoryStore] deleteCategory 失败:', e)
       toast.show('删除分类失败，请重试')
@@ -187,14 +152,18 @@ export const useCategoryStore = defineStore('category', () => {
     })
   }
 
-  function selectCategory(id: number) {
-    currentCategoryId.value = id
-    persistence.set(id)
+  function rememberCustomCategory(category: Category) {
+    if (!category.is_system && lastCustomCategoryId.value !== category.id) {
+      lastCustomCategoryId.value = category.id
+      persistence.set(category.id)
+    }
   }
 
   return {
     categories,
-    currentCategoryId,
+    customCategories,
+    findCustomCategory,
+    preferredCategoryId,
     pendingOperations,
     isReorderingCategories,
     fetchCategories,
@@ -202,6 +171,6 @@ export const useCategoryStore = defineStore('category', () => {
     deleteCategory,
     updateCategory,
     reorderCategories,
-    selectCategory
+    rememberCustomCategory
   }
 })

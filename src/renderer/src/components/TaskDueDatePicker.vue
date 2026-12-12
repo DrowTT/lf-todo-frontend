@@ -1,7 +1,14 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import type { TaskDueState } from '../../../shared/types/models'
-import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, Clock3 } from 'lucide-vue-next'
+import {
+  CalendarDays,
+  ChevronLeft,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
+  Clock3
+} from 'lucide-vue-next'
 import { useMinuteNow } from '../composables/useMinuteNow'
 import {
   cloneTaskDueState,
@@ -15,7 +22,7 @@ import {
   hasTaskDue
 } from '../utils/taskDue'
 
-const PANEL_WIDTH = 282
+const PANEL_WIDTH = 276
 const PANEL_GAP = 8
 const VIEWPORT_PADDING = 12
 const WEEKDAY_LABELS = ['一', '二', '三', '四', '五', '六', '日']
@@ -107,7 +114,8 @@ function parseYmd(value: string): { year: number; month: number; day: number } |
   return { year: y, month: m - 1, day: d }
 }
 
-const todayStr = computed(() => formatYmd(new Date(now.value)))
+const todayDate = computed(() => new Date(now.value))
+const todayStr = computed(() => formatYmd(todayDate.value))
 const hasDueDate = computed(() => hasTaskDue(props.dueState))
 const previewDueState = computed(
   () => createTaskDueStateFromInputs(dateValue.value, withTime.value, timeValue.value) ?? null
@@ -121,24 +129,10 @@ const triggerTitle = computed(() =>
   hasDueDate.value ? formatTaskDueTitle(props.dueState) : '设置截止日期'
 )
 
-const todayDate = computed(() => new Date(now.value))
 const yearRangeStart = computed(() => Math.floor(viewYear.value / 12) * 12)
 const yearRangeOptions = computed(() =>
   Array.from({ length: 12 }, (_, idx) => yearRangeStart.value + idx)
 )
-const navHeading = computed(() => {
-  if (calendarMode.value === 'year') {
-    return `${yearRangeStart.value} - ${yearRangeStart.value + 11}`
-  }
-  if (calendarMode.value === 'month') {
-    return `${viewYear.value}年`
-  }
-  return `${viewYear.value}年${viewMonth.value + 1}月`
-})
-const isViewingCurrentMonth = computed(() => {
-  const today = todayDate.value
-  return viewYear.value === today.getFullYear() && viewMonth.value === today.getMonth()
-})
 const selectedParsed = computed(() => parseYmd(dateValue.value))
 
 const quickOptions = computed(() => {
@@ -149,13 +143,11 @@ const quickOptions = computed(() => {
   const tomorrow = new Date(base)
   tomorrow.setDate(base.getDate() + 1)
 
-  // 本周日（若今天已是周日，则取下周日）
-  const dayOfWeek = base.getDay() // 0 = 周日
+  const dayOfWeek = base.getDay()
   const daysToSunday = dayOfWeek === 0 ? 7 : 7 - dayOfWeek
   const weekend = new Date(base)
   weekend.setDate(base.getDate() + daysToSunday)
 
-  // 下周一
   const daysToNextMonday = dayOfWeek === 0 ? 1 : 8 - dayOfWeek
   const nextMonday = new Date(base)
   nextMonday.setDate(base.getDate() + daysToNextMonday)
@@ -172,7 +164,7 @@ const calendarCells = computed<CalendarCell[]>(() => {
   const year = viewYear.value
   const month = viewMonth.value
   const firstDay = new Date(year, month, 1)
-  // 转为周一起始（0 = 周一, 6 = 周日），固定 6 行 42 格，切月时面板高度稳定不跳动
+  // 固定 6 行 42 格，切月/切年高度稳定不跳动
   const startOffset = (firstDay.getDay() + 6) % 7
   const gridStart = new Date(year, month, 1 - startOffset)
   const cells: CalendarCell[] = []
@@ -195,17 +187,6 @@ const calendarCells = computed<CalendarCell[]>(() => {
   }
 
   return cells
-})
-
-const footerSummary = computed(() => {
-  if (!previewDueState.value) {
-    return '请选择日期'
-  }
-
-  const parsed = parseYmd(dateValue.value)
-  if (!parsed) return '请选择日期'
-  const base = `${parsed.month + 1}月${parsed.day}日`
-  return withTime.value ? `${base} ${timeValue.value}` : base
 })
 
 watch(
@@ -242,34 +223,27 @@ function syncDraftFromProps() {
   }
 }
 
-function stepCalendar(delta: number) {
+function stepYear(delta: number) {
   if (calendarMode.value === 'year') {
     viewYear.value += delta * 12
     return
   }
+  viewYear.value += delta
+}
 
-  if (calendarMode.value === 'month') {
-    viewYear.value += delta
-    return
-  }
-
+function stepMonth(delta: number) {
   const target = new Date(viewYear.value, viewMonth.value + delta, 1)
   viewYear.value = target.getFullYear()
   viewMonth.value = target.getMonth()
+  calendarMode.value = 'day'
 }
 
-function toggleCalendarMode() {
-  if (calendarMode.value === 'day') {
-    calendarMode.value = 'month'
-    return
-  }
+function toggleYearMode() {
+  calendarMode.value = calendarMode.value === 'year' ? 'day' : 'year'
+}
 
-  if (calendarMode.value === 'month') {
-    calendarMode.value = 'year'
-    return
-  }
-
-  calendarMode.value = 'day'
+function toggleMonthMode() {
+  calendarMode.value = calendarMode.value === 'month' ? 'day' : 'month'
 }
 
 function selectMonth(monthIndex: number) {
@@ -279,17 +253,11 @@ function selectMonth(monthIndex: number) {
 
 function selectYear(year: number) {
   viewYear.value = year
-  calendarMode.value = 'month'
-}
-
-function jumpToCurrentMonth() {
-  const today = new Date(now.value)
-  viewYear.value = today.getFullYear()
-  viewMonth.value = today.getMonth()
   calendarMode.value = 'day'
 }
 
-function selectDateStr(dateStr: string) {
+// 一步生效交互：未开启「具体时间」时，单击快捷项或日期格子立即保存并关闭
+function pickDate(dateStr: string) {
   dateValue.value = dateStr
   const parsed = parseYmd(dateStr)
   if (parsed) {
@@ -297,11 +265,14 @@ function selectDateStr(dateStr: string) {
     viewMonth.value = parsed.month
   }
   calendarMode.value = 'day'
-}
 
-function handleCellDblClick(dateStr: string) {
-  selectDateStr(dateStr)
-  handleSave()
+  if (!withTime.value) {
+    const nextState = createTaskDueStateFromInputs(dateStr, false, timeValue.value)
+    if (nextState) {
+      closePopover()
+      emit('apply', cloneTaskDueState(nextState))
+    }
+  }
 }
 
 function applyTimePreset(preset: string) {
@@ -344,6 +315,12 @@ function stepTimePart(part: 'hour' | 'minute', delta: number) {
   syncTimeInputs(`${pad(currentHour)}:${pad(nextMinute)}`)
 }
 
+const MAC_TOP_SAFE_INSET = 38
+
+function getTopSafeInset(): number {
+  return navigator.platform.toLowerCase().includes('mac') ? MAC_TOP_SAFE_INSET : VIEWPORT_PADDING
+}
+
 function updatePanelPosition() {
   const trigger = triggerRef.value
   if (!trigger) {
@@ -352,32 +329,36 @@ function updatePanelPosition() {
   }
 
   const rect = trigger.getBoundingClientRect()
+  const topSafeInset = getTopSafeInset()
   const panelHeight = panelRef.value?.scrollHeight ?? 320
-  const viewportMaxHeight = Math.max(180, window.innerHeight - VIEWPORT_PADDING * 2)
+  const viewportMaxHeight = Math.max(180, window.innerHeight - topSafeInset - VIEWPORT_PADDING)
   const availableBelow = Math.max(
     0,
     window.innerHeight - rect.bottom - PANEL_GAP - VIEWPORT_PADDING
   )
-  const availableAbove = Math.max(0, rect.top - PANEL_GAP - VIEWPORT_PADDING)
+  const availableAbove = Math.max(0, rect.top - PANEL_GAP - topSafeInset)
   const placement =
     panelHeight > availableBelow && availableAbove > availableBelow ? 'top' : 'bottom'
 
-  // 用整个窗口可用高度兜底，优先完整展示不截断、不出现内部滚动条
   const maxHeight = viewportMaxHeight
   const effectiveHeight = Math.min(panelHeight, maxHeight)
-  const maxLeft = Math.max(VIEWPORT_PADDING, window.innerWidth - PANEL_WIDTH - VIEWPORT_PADDING)
-  const preferredLeft = props.align === 'right' ? rect.right - PANEL_WIDTH : rect.left
+  const effectiveWidth = Math.min(
+    PANEL_WIDTH,
+    Math.max(240, window.innerWidth - VIEWPORT_PADDING * 2)
+  )
+  const maxLeft = Math.max(VIEWPORT_PADDING, window.innerWidth - effectiveWidth - VIEWPORT_PADDING)
+  const preferredLeft = props.align === 'right' ? rect.right - effectiveWidth : rect.left
   const preferredTop =
     placement === 'top' ? rect.top - PANEL_GAP - effectiveHeight : rect.bottom + PANEL_GAP
   const constrainedTop = Math.min(
-    Math.max(VIEWPORT_PADDING, preferredTop),
-    window.innerHeight - VIEWPORT_PADDING - effectiveHeight
+    Math.max(topSafeInset, preferredTop),
+    Math.max(topSafeInset, window.innerHeight - VIEWPORT_PADDING - effectiveHeight)
   )
 
   panelPosition.value = {
     top: constrainedTop,
     left: Math.min(Math.max(VIEWPORT_PADDING, preferredLeft), maxLeft),
-    width: PANEL_WIDTH,
+    width: effectiveWidth,
     maxHeight,
     placement
   }
@@ -516,9 +497,8 @@ watch([withTime, viewYear, viewMonth, calendarMode], async () => {
     return
   }
 
-  // 开启具体时间但尚未选日期时，默认选中今天减少一步点击
   if (withTime.value && !dateValue.value) {
-    selectDateStr(todayStr.value)
+    dateValue.value = todayStr.value
   }
 
   await nextTick()
@@ -588,7 +568,7 @@ function unbindGlobalListeners() {
         }"
         @click.stop
       >
-        <!-- 快捷日期选择 -->
+        <!-- 顶部快捷选项：未开时间时点一下即生效关闭 -->
         <div class="due-panel__quick-row">
           <button
             v-for="item in quickOptions"
@@ -596,71 +576,76 @@ function unbindGlobalListeners() {
             type="button"
             class="due-panel__quick-chip"
             :class="{ 'due-panel__quick-chip--active': dateValue === item.dateStr }"
-            @click="selectDateStr(item.dateStr)"
+            @click="pickDate(item.dateStr)"
           >
             {{ item.label }}
           </button>
         </div>
 
-        <!-- 自研极简月历（支持 日 / 月 / 年 三级快切） -->
+        <!-- 极简月历：头部双箭头直切年/月，点击年份或月份直接直达选择 -->
         <div class="calendar">
           <div class="calendar__nav">
-            <button
-              type="button"
-              class="calendar__month-btn"
-              :title="
-                calendarMode === 'day'
-                  ? '切换月份/年份'
-                  : calendarMode === 'month'
-                    ? '选择年份'
-                    : '返回日历'
-              "
-              @click="toggleCalendarMode"
-            >
-              <span>{{ navHeading }}</span>
-              <ChevronDown
-                :size="13"
-                class="calendar__mode-chevron"
-                :class="{ 'calendar__mode-chevron--open': calendarMode !== 'day' }"
-              />
-            </button>
-            <div class="calendar__nav-actions">
-              <button
-                v-if="!isViewingCurrentMonth || calendarMode !== 'day'"
-                type="button"
-                class="calendar__today-btn"
-                title="回到本月"
-                @click="jumpToCurrentMonth"
-              >
-                今
-              </button>
+            <div class="calendar__nav-group">
               <button
                 type="button"
                 class="calendar__step-btn"
-                :aria-label="
-                  calendarMode === 'year'
-                    ? '前 12 年'
-                    : calendarMode === 'month'
-                      ? '上一年'
-                      : '上个月'
-                "
-                @click="stepCalendar(-1)"
+                :aria-label="calendarMode === 'year' ? '前 12 年' : '上一年'"
+                @click="stepYear(-1)"
+              >
+                <ChevronsLeft :size="14" />
+              </button>
+              <button
+                v-if="calendarMode === 'day'"
+                type="button"
+                class="calendar__step-btn"
+                aria-label="上个月"
+                @click="stepMonth(-1)"
               >
                 <ChevronLeft :size="14" />
               </button>
+            </div>
+
+            <div class="calendar__nav-center">
+              <button
+                type="button"
+                class="calendar__heading-btn"
+                :class="{ 'calendar__heading-btn--active': calendarMode === 'year' }"
+                @click="toggleYearMode"
+              >
+                {{
+                  calendarMode === 'year'
+                    ? `${yearRangeStart} - ${yearRangeStart + 11}`
+                    : `${viewYear}年`
+                }}
+              </button>
+              <button
+                v-if="calendarMode !== 'year'"
+                type="button"
+                class="calendar__heading-btn"
+                :class="{ 'calendar__heading-btn--active': calendarMode === 'month' }"
+                @click="toggleMonthMode"
+              >
+                {{ `${viewMonth + 1}月` }}
+              </button>
+            </div>
+
+            <div class="calendar__nav-group">
+              <button
+                v-if="calendarMode === 'day'"
+                type="button"
+                class="calendar__step-btn"
+                aria-label="下个月"
+                @click="stepMonth(1)"
+              >
+                <ChevronRight :size="14" />
+              </button>
               <button
                 type="button"
                 class="calendar__step-btn"
-                :aria-label="
-                  calendarMode === 'year'
-                    ? '后 12 年'
-                    : calendarMode === 'month'
-                      ? '下一年'
-                      : '下个月'
-                "
-                @click="stepCalendar(1)"
+                :aria-label="calendarMode === 'year' ? '后 12 年' : '下一年'"
+                @click="stepYear(1)"
               >
-                <ChevronRight :size="14" />
+                <ChevronsRight :size="14" />
               </button>
             </div>
           </div>
@@ -683,8 +668,7 @@ function unbindGlobalListeners() {
                   'calendar__cell--today': cell.isToday,
                   'calendar__cell--selected': cell.isSelected
                 }"
-                @click="selectDateStr(cell.dateStr)"
-                @dblclick="handleCellDblClick(cell.dateStr)"
+                @click="pickDate(cell.dateStr)"
               >
                 <span>{{ cell.day }}</span>
                 <span v-if="cell.isToday" class="calendar__today-dot" aria-hidden="true"></span>
@@ -738,18 +722,29 @@ function unbindGlobalListeners() {
           </div>
         </div>
 
-        <!-- 具体时间切换与无原生时间输入 -->
+        <!-- 底部：具体时间开关 + 清除（开启时间后出现预设与确定按钮） -->
         <div class="due-panel__time-section">
-          <label class="due-panel__time-toggle">
-            <span class="due-panel__time-label">
-              <Clock3 :size="13" />
-              <span>具体时间</span>
-            </span>
-            <span class="due-switch">
-              <input v-model="withTime" type="checkbox" class="due-switch__input" />
-              <span class="due-switch__track"></span>
-            </span>
-          </label>
+          <div class="due-panel__bottom-bar">
+            <label class="due-panel__time-toggle">
+              <span class="due-panel__time-label">
+                <Clock3 :size="13" />
+                <span>具体时间</span>
+              </span>
+              <span class="due-switch">
+                <input v-model="withTime" type="checkbox" class="due-switch__input" />
+                <span class="due-switch__track"></span>
+              </span>
+            </label>
+
+            <button
+              v-if="hasDueDate && !withTime"
+              type="button"
+              class="due-panel__clear-btn"
+              @click="handleClear"
+            >
+              清除日期
+            </button>
+          </div>
 
           <div v-if="withTime" class="due-panel__time-controls">
             <div class="due-panel__time-presets">
@@ -765,8 +760,7 @@ function unbindGlobalListeners() {
               </button>
             </div>
 
-            <div class="due-panel__time-editor">
-              <span class="due-panel__time-editor-label">自定义</span>
+            <div class="due-panel__time-row">
               <div class="due-panel__time-fields">
                 <input
                   :value="hourInput"
@@ -794,40 +788,26 @@ function unbindGlobalListeners() {
                   @keydown.down.prevent="stepTimePart('minute', -1)"
                 />
               </div>
+
+              <div class="due-panel__actions">
+                <button
+                  v-if="hasDueDate"
+                  type="button"
+                  class="due-panel__clear-btn"
+                  @click="handleClear"
+                >
+                  清除
+                </button>
+                <button
+                  type="button"
+                  class="due-panel__action due-panel__action--primary"
+                  :disabled="!canSave"
+                  @click="handleSave"
+                >
+                  确定
+                </button>
+              </div>
             </div>
-          </div>
-        </div>
-
-        <!-- 底栏：已选摘要 / 清除 / 取消 / 确定 -->
-        <div class="due-panel__footer">
-          <div class="due-panel__footer-left">
-            <button
-              v-if="hasDueDate"
-              type="button"
-              class="due-panel__clear-btn"
-              @click="handleClear"
-            >
-              清除
-            </button>
-            <span v-else class="due-panel__summary">{{ footerSummary }}</span>
-          </div>
-
-          <div class="due-panel__actions">
-            <button
-              type="button"
-              class="due-panel__action due-panel__action--ghost"
-              @click="closePopover"
-            >
-              取消
-            </button>
-            <button
-              type="button"
-              class="due-panel__action due-panel__action--primary"
-              :disabled="!canSave"
-              @click="handleSave"
-            >
-              确定
-            </button>
           </div>
         </div>
       </div>
@@ -842,7 +822,7 @@ function unbindGlobalListeners() {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: 5px;
   border: none;
   box-sizing: border-box;
   cursor: pointer;
@@ -861,9 +841,9 @@ function unbindGlobalListeners() {
 
   &--input {
     flex-shrink: 0;
-    height: 28px;
-    padding: 0 9px;
-    border-radius: 7px;
+    height: 24px;
+    padding: 0 7px;
+    border-radius: 6px;
     background: transparent;
     color: $text-muted;
     font-size: $font-xs;
@@ -878,23 +858,23 @@ function unbindGlobalListeners() {
 
   &--icon {
     flex-shrink: 0;
-    width: 26px;
-    height: 26px;
+    width: 24px;
+    height: 24px;
     padding: 0;
     border-radius: 6px;
     background: transparent;
     color: $text-secondary;
 
     &:hover:not(:disabled) {
-      background: $bg-subtle;
+      background: rgba(24, 24, 27, 0.06);
       color: $text-primary;
     }
   }
 
   &--meta {
-    height: 20px;
-    padding: 0 7px;
-    border-radius: 6px;
+    height: 19px;
+    padding: 0 6px;
+    border-radius: 5px;
     font-size: $font-xs;
     font-weight: 500;
     line-height: 1;
@@ -904,18 +884,6 @@ function unbindGlobalListeners() {
     &:hover:not(:disabled) {
       background: rgba(24, 24, 27, 0.08);
       color: $text-primary;
-    }
-  }
-
-  &--empty.due-trigger--meta {
-    color: $text-muted;
-    background: transparent;
-    border: 1px dashed rgba(24, 24, 27, 0.18);
-
-    &:hover:not(:disabled) {
-      color: $text-primary;
-      border-color: rgba(24, 24, 27, 0.32);
-      background: $bg-subtle;
     }
   }
 
@@ -1014,33 +982,12 @@ function unbindGlobalListeners() {
   align-self: center;
 }
 
-.due-trigger--meta .due-trigger__label {
-  min-height: 12px;
-  transform: translateY(-0.25px);
-}
-
-.due-trigger--meta .due-trigger__icon,
-.due-trigger--meta .due-trigger__clock {
-  transform: translateY(-0.5px);
-}
-
-.due-trigger--meta .due-trigger__icon {
-  width: 12px;
-  height: 12px;
-}
-
-.due-trigger--meta .due-trigger__clock {
-  width: 11px;
-  height: 11px;
-}
-
-/* ---- 自研极简日历弹层 ---- */
 .due-panel {
   position: fixed;
   z-index: $z-dropdown;
   -webkit-app-region: no-drag;
   padding: 10px 11px;
-  border-radius: 14px;
+  border-radius: 13px;
   border: 1px solid $border-color;
   background: rgba(255, 255, 255, 0.98);
   backdrop-filter: blur(20px);
@@ -1063,7 +1010,7 @@ function unbindGlobalListeners() {
 .due-panel__quick-chip {
   height: 26px;
   padding: 0 4px;
-  border: 1px solid transparent;
+  border: none;
   border-radius: 7px;
   background: $bg-subtle;
   color: $text-secondary;
@@ -1073,11 +1020,10 @@ function unbindGlobalListeners() {
   white-space: nowrap;
   transition:
     background-color $transition-fast,
-    color $transition-fast,
-    border-color $transition-fast;
+    color $transition-fast;
 
   &:hover {
-    background: rgba(24, 24, 27, 0.08);
+    background: rgba(24, 24, 27, 0.09);
     color: $text-primary;
   }
 
@@ -1096,72 +1042,45 @@ function unbindGlobalListeners() {
 .calendar {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
 }
 
 .calendar__nav {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 2px;
+  gap: 4px;
 }
 
-.calendar__month-btn {
+.calendar__nav-group {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  padding: 3px 6px;
-  border: none;
-  border-radius: 6px;
-  background: transparent;
-  color: $text-primary;
-  font-size: $font-md;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-  font-variant-numeric: tabular-nums;
-  cursor: pointer;
-  transition: background-color $transition-fast;
-
-  &:hover {
-    background: $bg-subtle;
-  }
+  gap: 1px;
 }
 
-.calendar__mode-chevron {
-  color: $text-muted;
-  transition:
-    transform $transition-fast,
-    color $transition-fast;
-
-  &--open {
-    transform: rotate(180deg);
-    color: $text-primary;
-  }
-}
-
-.calendar__nav-actions {
+.calendar__nav-center {
   display: inline-flex;
   align-items: center;
   gap: 2px;
 }
 
-.calendar__today-btn {
-  height: 24px;
-  padding: 0 6px;
+.calendar__heading-btn {
+  padding: 3px 6px;
   border: none;
   border-radius: 6px;
-  background: $bg-subtle;
-  color: $text-secondary;
-  font-size: 11px;
+  background: transparent;
+  color: $text-primary;
+  font-size: $font-sm;
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
   cursor: pointer;
   transition:
     background-color $transition-fast,
     color $transition-fast;
 
-  &:hover {
-    background: rgba(24, 24, 27, 0.1);
-    color: $text-primary;
+  &:hover,
+  &--active {
+    background: $bg-subtle;
   }
 }
 
@@ -1194,7 +1113,7 @@ function unbindGlobalListeners() {
 }
 
 .calendar__weekday {
-  height: 22px;
+  height: 20px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1275,7 +1194,7 @@ function unbindGlobalListeners() {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 8px;
-  padding: 11px 0;
+  padding: 10px 0;
 }
 
 .calendar__picker-cell {
@@ -1317,7 +1236,6 @@ function unbindGlobalListeners() {
   }
 }
 
-/* ---- 具体时间区域 ---- */
 .due-panel__time-section {
   padding-top: 8px;
   border-top: 1px solid $border-subtle;
@@ -1326,27 +1244,34 @@ function unbindGlobalListeners() {
   gap: 8px;
 }
 
-.due-panel__time-toggle {
+.due-panel__bottom-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
+}
+
+.due-panel__time-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   cursor: pointer;
 }
 
 .due-panel__time-label {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   color: $text-secondary;
-  font-size: $font-sm;
+  font-size: $font-xs;
   font-weight: 500;
 }
 
 .due-switch {
   position: relative;
   display: inline-flex;
-  width: 30px;
-  height: 17px;
+  width: 28px;
+  height: 16px;
   flex-shrink: 0;
 }
 
@@ -1369,8 +1294,8 @@ function unbindGlobalListeners() {
     position: absolute;
     left: 2px;
     top: 2px;
-    width: 13px;
-    height: 13px;
+    width: 12px;
+    height: 12px;
     border-radius: 50%;
     background: #ffffff;
     box-shadow: 0 1px 2px rgba(24, 24, 27, 0.2);
@@ -1382,7 +1307,7 @@ function unbindGlobalListeners() {
   background: $accent-color;
 
   &::after {
-    transform: translateX(13px);
+    transform: translateX(12px);
   }
 }
 
@@ -1401,7 +1326,7 @@ function unbindGlobalListeners() {
 .due-panel__time-preset {
   height: 24px;
   padding: 0;
-  border: 1px solid transparent;
+  border: none;
   border-radius: 6px;
   background: $bg-subtle;
   color: $text-secondary;
@@ -1430,19 +1355,11 @@ function unbindGlobalListeners() {
   }
 }
 
-.due-panel__time-editor {
+.due-panel__time-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 5px 8px;
-  border-radius: 8px;
-  background: $bg-deep;
-  border: 1px solid $border-subtle;
-}
-
-.due-panel__time-editor-label {
-  font-size: 11px;
-  color: $text-muted;
+  gap: 8px;
 }
 
 .due-panel__time-fields {
@@ -1453,7 +1370,7 @@ function unbindGlobalListeners() {
 
 .due-panel__time-num {
   width: 30px;
-  height: 24px;
+  height: 26px;
   padding: 0;
   border: 1px solid $border-color;
   border-radius: 6px;
@@ -1477,32 +1394,14 @@ function unbindGlobalListeners() {
   font-weight: 600;
 }
 
-/* ---- 底部操作栏 ---- */
-.due-panel__footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding-top: 8px;
-  border-top: 1px solid $border-subtle;
-}
-
-.due-panel__footer-left {
+.due-panel__actions {
   display: inline-flex;
   align-items: center;
-  min-width: 0;
-}
-
-.due-panel__summary {
-  font-size: 11px;
-  color: $text-muted;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+  gap: 6px;
 }
 
 .due-panel__clear-btn {
   padding: 4px 6px;
-  margin-left: -6px;
   border: none;
   border-radius: 6px;
   background: transparent;
@@ -1520,14 +1419,8 @@ function unbindGlobalListeners() {
   }
 }
 
-.due-panel__actions {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
 .due-panel__action {
-  height: 28px;
+  height: 26px;
   padding: 0 11px;
   border: none;
   border-radius: 7px;
@@ -1536,22 +1429,11 @@ function unbindGlobalListeners() {
   cursor: pointer;
   transition:
     background-color $transition-fast,
-    color $transition-fast,
     opacity $transition-fast;
 
   &:disabled {
     opacity: 0.4;
     cursor: not-allowed;
-  }
-
-  &--ghost {
-    background: transparent;
-    color: $text-secondary;
-
-    &:hover:not(:disabled) {
-      background: $bg-subtle;
-      color: $text-primary;
-    }
   }
 
   &--primary {

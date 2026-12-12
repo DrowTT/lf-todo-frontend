@@ -2,8 +2,7 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { X } from 'lucide-vue-next'
 import { useAutoHeight } from './composables/useAutoHeight'
-import { useQuickAddComposer } from './composables/useQuickAddComposer'
-import { getCategoryDisplayName } from './utils/taskNavigation'
+import { QUICK_ADD_NO_CATEGORY_HINT, useQuickAddComposer } from './composables/useQuickAddComposer'
 import { isImeComposing } from './utils/ime'
 
 const QUICK_ADD_WINDOW_MIN_HEIGHT = 140
@@ -12,14 +11,6 @@ const composer = useQuickAddComposer()
 const rootRef = ref<HTMLElement | null>(null)
 const inputRef = ref<HTMLTextAreaElement | null>(null)
 const { adjustHeight } = useAutoHeight(inputRef)
-
-const resolvedCategoryLabel = computed(() => {
-  if (composer.resolution.value.kind === 'existing' && composer.resolution.value.category) {
-    return getCategoryDisplayName(composer.resolution.value.category)
-  }
-
-  return composer.resolution.value.name ?? ''
-})
 
 const placeholderText = computed(() =>
   composer.selectedCategory.value
@@ -51,11 +42,11 @@ const statusText = computed(() => {
       return `直接回车会保存到“${composer.defaultCategoryLabel.value}”，也可输入 #分类名 后按空格切换`
     }
 
-    return '输入 #分类名 后按空格确认'
+    return QUICK_ADD_NO_CATEGORY_HINT
   }
 
-  if (composer.resolution.value.kind === 'existing') {
-    return `空格确认分类：${resolvedCategoryLabel.value}`
+  if (composer.resolution.value.kind === 'existing' && composer.resolution.value.category) {
+    return `空格确认分类：${composer.resolution.value.category.name}`
   }
 
   if (composer.resolution.value.kind === 'create' && composer.resolution.value.name) {
@@ -64,6 +55,10 @@ const statusText = computed(() => {
 
   if (composer.resolution.value.kind === 'ambiguous') {
     return '分类还不够精确，请继续输入'
+  }
+
+  if (composer.resolution.value.kind === 'unavailable') {
+    return '请输入自定义分类名。'
   }
 
   return '输入 #分类名 后按空格确认'

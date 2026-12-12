@@ -1154,7 +1154,10 @@ export function getAllTasks(): Task[] {
   return mapRows(rows)
 }
 
-export function searchTasks(request: SearchTasksRequest): Task[] {
+export function searchTasks(
+  request: SearchTasksRequest,
+  { customCategoriesOnly = false }: { customCategoriesOnly?: boolean } = {}
+): Task[] {
   const normalizedQuery = request.query.trim().toLocaleLowerCase()
   if (!normalizedQuery) {
     return []
@@ -1186,6 +1189,7 @@ export function searchTasks(request: SearchTasksRequest): Task[] {
         )
       )
       ${categoryId === null ? '' : 'AND t.category_id = @categoryId'}
+      ${customCategoriesOnly ? 'AND t.category_id IN (SELECT id FROM categories WHERE is_system = 0)' : ''}
     GROUP BY t.id
     ORDER BY
       CASE WHEN LOWER(TRIM(t.content)) = @exactQuery THEN 0 ELSE 1 END ASC,

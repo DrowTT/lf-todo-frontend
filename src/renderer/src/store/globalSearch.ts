@@ -3,8 +3,9 @@ import { defineStore } from 'pinia'
 import type { Task } from '../../../shared/types/models'
 import { useAppRuntime } from '../app/runtime'
 import type { SearchTasksInput } from '../services/repositories/taskRepository'
-import { isResolvedCategoryTaskView, type TaskView } from '../utils/taskNavigation'
+import type { TaskView } from '../utils/taskNavigation'
 import { useAppSessionStore } from './appSession'
+import { useCategoryStore } from './category'
 
 export type GlobalSearchScope = 'all' | 'current'
 
@@ -23,11 +24,15 @@ type OpenOptions = Partial<ScopeContext> & {
 export const useGlobalSearchStore = defineStore('globalSearch', () => {
   const { repositories, toast } = useAppRuntime()
   const appSessionStore = useAppSessionStore()
+  const categoryStore = useCategoryStore()
 
   const isOpen = ref(false)
   const query = ref('')
   const scope = ref<GlobalSearchScope>('all')
-  const results = ref<Task[]>([])
+  const matchedTasks = ref<Task[]>([])
+  const results = computed(() =>
+    matchedTasks.value.filter((task) => categoryStore.findCustomCategory(task.category_id))
+  )
   const isLoading = ref(false)
   const selectedIndex = ref(0)
   const pendingRevealTaskId = ref<number | null>(null)
@@ -43,7 +48,11 @@ export const useGlobalSearchStore = defineStore('globalSearch', () => {
   }
 
   function normalizeScope(nextScope: GlobalSearchScope, taskView: TaskView): GlobalSearchScope {
-    if (nextScope === 'current' && isResolvedCategoryTaskView(taskView)) {
+    if (
+      nextScope === 'current' &&
+      taskView.kind === 'category' &&
+      categoryStore.findCustomCategory(taskView.categoryId)
+    ) {
       return 'current'
     }
 
@@ -82,7 +91,7 @@ export const useGlobalSearchStore = defineStore('globalSearch', () => {
 
     if (!isOpen.value || !resolvedOpenOptions.preserveQuery) {
       query.value = ''
-      results.value = []
+      matchedTasks.value = []
       selectedIndex.value = 0
     }
 
@@ -115,16 +124,16 @@ export const useGlobalSearchStore = defineStore('globalSearch', () => {
     const trimmedQuery = input.query.trim()
     const requestId = ++latestSearchRequestId
 
-    if (!trimmedQuery) {
-      results.value = []
+    const categoryId = input.categoryId ?? null
+
+    if (
+      !trimmedQuery ||
+      !repositories.task.searchTasks ||
+      (categoryId !== null && !categoryStore.findCustomCategory(categoryId))
+    ) {
+      matchedTasks.value = []
       isLoading.value = false
       selectedIndex.value = 0
-      return []
-    }
-
-    if (!repositories.task.searchTasks) {
-      results.value = []
-      isLoading.value = false
       return []
     }
 
@@ -133,7 +142,7 @@ export const useGlobalSearchStore = defineStore('globalSearch', () => {
     try {
       const nextResults = await repositories.task.searchTasks({
         query: trimmedQuery,
-        categoryId: input.categoryId ?? null,
+        categoryId,
         limit: input.limit ?? SEARCH_RESULT_LIMIT
       })
 
@@ -141,14 +150,15 @@ export const useGlobalSearchStore = defineStore('globalSearch', () => {
         return []
       }
 
-      results.value = nextResults
+      matchedTasks.value = nextResults
+      const visibleResults = results.value
       selectedIndex.value =
-        nextResults.length === 0 ? 0 : Math.min(selectedIndex.value, nextResults.length - 1)
+        visibleResults.length === 0 ? 0 : Math.min(selectedIndex.value, visibleResults.length - 1)
 
-      return nextResults
+      return visibleResults
     } catch (error) {
       if (requestId === latestSearchRequestId) {
-        results.value = []
+        matchedTasks.value = []
         selectedIndex.value = 0
         toast.show('搜索任务失败，请稍后重试')
       }

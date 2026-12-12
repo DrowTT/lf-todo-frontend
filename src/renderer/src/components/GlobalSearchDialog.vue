@@ -6,12 +6,6 @@ import type { Task } from '../../../shared/types/models'
 import { useAppFacade } from '../app/facade/useAppFacade'
 import { useGlobalSearchStore, type GlobalSearchScope } from '../store/globalSearch'
 import { buildSearchHighlightParts, buildSearchSnippet } from '../utils/searchHighlight'
-import {
-  ALL_TASKS_VIEW_LABEL,
-  getCategoryDisplayName,
-  isAllTasksTaskView,
-  isResolvedCategoryTaskView
-} from '../utils/taskNavigation'
 import { formatTaskDueLabel, hasTaskDue } from '../utils/taskDue'
 import { isImeComposing } from '../utils/ime'
 
@@ -36,24 +30,13 @@ const panelRef = ref<HTMLElement | null>(null)
 const listboxId = 'global-search-listbox'
 const descriptionId = 'global-search-description'
 
-const selectedTaskView = computed(() => app.selectedTaskView.value)
-const currentCategoryId = computed(() =>
-  isResolvedCategoryTaskView(selectedTaskView.value) ? selectedTaskView.value.categoryId : null
-)
-const currentCategory = computed(
-  () => app.categories.value.find((category) => category.id === currentCategoryId.value) ?? null
-)
-const canSearchCurrentScope = computed(() => isResolvedCategoryTaskView(selectedTaskView.value))
-const currentCategoryLabel = computed(
-  () => getCategoryDisplayName(currentCategory.value) || '未选择分类'
-)
-const currentSystemViewLabel = computed(() =>
-  isAllTasksTaskView(selectedTaskView.value) ? ALL_TASKS_VIEW_LABEL : '当前视图'
-)
+const { selectedTaskView, activeTaskCategoryId: currentCategoryId, currentCategory } = app
+const canSearchCurrentScope = computed(() => currentCategoryId.value !== null)
+const currentCategoryLabel = computed(() => currentCategory.value?.name ?? '未选择分类')
 const currentScopeLabel = computed(() =>
   canSearchCurrentScope.value
     ? `当前分类 · ${currentCategoryLabel.value}`
-    : `当前视图 · ${currentSystemViewLabel.value}`
+    : '当前分类'
 )
 const activeDescendantId = computed(() =>
   selectedTask.value ? `global-search-option-${selectedTask.value.id}` : undefined
@@ -76,10 +59,6 @@ const panelHint = computed(() => {
   if (!query.value.trim()) {
     if (scope.value === 'current') {
       return `正在“${currentCategoryLabel.value}”中搜索`
-    }
-
-    if (!canSearchCurrentScope.value) {
-      return `当前位于“${currentSystemViewLabel.value}”视图，将在全部任务库中搜索`
     }
 
     return '正在全部任务库中搜索'
@@ -146,6 +125,7 @@ async function runSearch() {
   }
 
   const categoryId = scope.value === 'current' ? currentCategoryId.value : null
+  if (scope.value === 'current' && categoryId === null) return
 
   await globalSearchStore.search({
     query: normalizedQuery,
@@ -181,8 +161,7 @@ function getDueLabel(task: Task): string {
 }
 
 function getTaskCategoryLabel(task: Task): string {
-  const category = app.categories.value.find((item) => item.id === task.category_id)
-  return getCategoryDisplayName(category) || '未知分类'
+  return app.categoryStore.findCustomCategory(task.category_id)?.name ?? '未知分类'
 }
 
 function closeDialog() {
@@ -319,7 +298,7 @@ watch(isOpen, (opened) => {
   clearSearchTimer()
 })
 
-watch([isOpen, selectedTaskView], ([opened, taskView]) => {
+watch([isOpen, selectedTaskView, currentCategoryId], ([opened, taskView]) => {
   if (!opened) {
     return
   }
@@ -329,7 +308,7 @@ watch([isOpen, selectedTaskView], ([opened, taskView]) => {
   })
 })
 
-watch([isOpen, query, scope, selectedTaskView], () => {
+watch([isOpen, query, scope, currentCategoryId], () => {
   scheduleSearch()
 })
 
@@ -537,7 +516,7 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: flex-start;
   justify-content: center;
-  padding: 72px 20px 20px;
+  padding: 48px 12px 16px;
 }
 
 .global-search__backdrop {
@@ -567,10 +546,11 @@ onBeforeUnmount(() => {
 
 .global-search__header {
   display: flex;
-  align-items: flex-start;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  padding: 18px 18px 12px;
+  gap: 10px;
+  padding: 14px 16px 10px;
   border-bottom: 1px solid $border-subtle;
 }
 
@@ -695,7 +675,9 @@ onBeforeUnmount(() => {
 .global-search__body {
   min-height: 200px;
   max-height: 420px;
-  overflow-y: auto;
+  overflow-x: hidden;
+  overflow-y: scroll;
+  scrollbar-gutter: stable;
 }
 
 .global-search__placeholder {

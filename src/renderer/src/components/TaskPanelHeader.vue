@@ -32,7 +32,10 @@ defineExpose({
 
 <template>
   <header class="task-panel-header">
-    <div class="task-panel-header__title-group">
+    <div
+      class="task-panel-header__title-group"
+      :class="{ 'task-panel-header__title-group--hidden': searchExpanded }"
+    >
       <h1 class="task-panel-header__title">
         {{ title }}
       </h1>
@@ -42,23 +45,29 @@ defineExpose({
       <span v-if="isReordering" class="task-panel-header__status">保存中...</span>
     </div>
 
-    <div class="task-panel-header__actions">
+    <div
+      v-if="hasTaskScope"
+      class="task-panel-header__actions"
+      :class="{ 'task-panel-header__actions--hidden': searchExpanded }"
+    >
+      <button
+        v-if="completedCount > 0"
+        v-tooltip="archiveTitle"
+        :disabled="isArchivingCompleted"
+        class="task-panel-header__clear-btn"
+        @click="emit('archiveCompleted')"
+      >
+        {{ isArchivingCompleted ? '归档中...' : `归档 (${completedCount})` }}
+      </button>
+    </div>
+
+    <div v-if="hasTaskScope" class="task-panel-header__search-layer">
       <TodoSearchBar
-        v-if="hasTaskScope"
         ref="searchBar"
         v-model="searchQuery"
         v-model:expanded="searchExpanded"
         placeholder="筛选当前列表..."
       />
-      <button
-        v-if="hasTaskScope && completedCount > 0"
-        :disabled="isArchivingCompleted"
-        class="task-panel-header__clear-btn"
-        :title="archiveTitle"
-        @click="emit('archiveCompleted')"
-      >
-        {{ isArchivingCompleted ? '归档中...' : archiveLabel }}
-      </button>
     </div>
   </header>
 </template>
@@ -67,13 +76,14 @@ defineExpose({
 @use '../styles/variables' as *;
 
 .task-panel-header {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: $spacing-lg;
-  padding: 28px 32px 12px;
+  gap: 8px;
+  height: 38px;
+  padding: 2px 14px 8px 22px;
   background: $bg-primary;
-  -webkit-app-region: drag;
 }
 
 .task-panel-header__title-group {
@@ -81,7 +91,14 @@ defineExpose({
   min-width: 0;
   display: flex;
   align-items: baseline;
-  gap: 8px;
+  gap: 7px;
+  transition: opacity 0.14s ease 0.08s;
+
+  &--hidden {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.1s ease 0s;
+  }
 }
 
 .task-panel-header__title {
@@ -89,7 +106,7 @@ defineExpose({
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-size: 22px;
+  font-size: 20px;
   font-weight: 700;
   letter-spacing: -0.025em;
   line-height: 1.25;
@@ -99,7 +116,7 @@ defineExpose({
 
 .task-panel-header__count {
   flex-shrink: 0;
-  font-size: $font-md;
+  font-size: $font-sm;
   font-weight: 500;
   color: $text-muted;
   font-variant-numeric: tabular-nums;
@@ -110,33 +127,62 @@ defineExpose({
   color: $text-muted;
 }
 
+/* 右侧固定预留筛选图标槽位，避免展开/收起搜索框时按钮闪现或与标题重叠 */
 .task-panel-header__actions {
   display: flex;
   flex-shrink: 0;
   align-items: center;
-  gap: 8px;
-  -webkit-app-region: no-drag;
+  gap: 6px;
+  padding-right: 34px;
+  transition: opacity 0.14s ease 0.08s;
+
+  &--hidden {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.1s ease 0s;
+  }
+}
+
+.task-panel-header__search-layer {
+  position: absolute;
+  top: 2px;
+  bottom: 8px;
+  left: 22px;
+  right: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  pointer-events: none;
+
+  :deep(.todo-search) {
+    --collapsed-size: 28px;
+    pointer-events: auto;
+  }
+
+  :deep(.todo-search--expanded) {
+    width: 100%;
+    max-width: 100%;
+  }
 }
 
 .task-panel-header__clear-btn {
-  height: 30px;
-  padding: 0 10px;
-  background: transparent;
-  border: 1px solid $border-color;
-  border-radius: 7px;
+  height: 24px;
+  padding: 0 9px;
+  background: rgba(24, 24, 27, 0.045);
+  border: none;
+  border-radius: 999px;
   font-size: $font-xs;
   font-weight: 500;
   color: $text-secondary;
   cursor: pointer;
+  white-space: nowrap;
   transition:
-    border-color $transition-fast,
     color $transition-fast,
     background-color $transition-fast;
 
   &:hover:not(:disabled) {
-    border-color: $border-light;
     color: $text-primary;
-    background: $bg-subtle;
+    background: rgba(24, 24, 27, 0.09);
   }
 
   &:disabled {

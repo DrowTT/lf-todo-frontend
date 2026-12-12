@@ -1,6 +1,7 @@
 import type { Task } from '../../../shared/types/models'
-import type { SystemTaskViewKey } from './taskNavigation'
 import { hasTaskDue } from './taskDue'
+
+type SystemTaskViewKey = 'today' | 'upcoming' | 'open' | 'highPriority' | 'recent'
 
 const DAY_MS = 24 * 60 * 60 * 1000
 const UPCOMING_DAYS = 7
@@ -11,10 +12,6 @@ export function filterTasksForSystemView(
   nowMs = Date.now()
 ): Task[] {
   const rootTasks = tasks.filter((task) => task.parent_id === null)
-
-  if (view === 'all') {
-    return rootTasks
-  }
 
   if (view === 'today') {
     return rootTasks.filter((task) => !task.is_completed && isTaskDueOnDay(task, nowMs))

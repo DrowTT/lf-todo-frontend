@@ -132,6 +132,12 @@ textarea {
   font-family: inherit;
 }
 
+/* 空筛选框展开时临时让出顶部拖拽区，确保点击红绿灯所在标题栏也能直接收起筛选框 */
+.notebook-shell:has(.todo-search--expanded:not(.todo-search--has-query)) .sheet-topbar,
+.notebook-shell:has(.todo-search--expanded:not(.todo-search--has-query)) .index-rail__chrome {
+  -webkit-app-region: no-drag;
+}
+
 /* 无障碍：尊重系统减少动画偏好 */
 @media (prefers-reduced-motion: reduce) {
   *,

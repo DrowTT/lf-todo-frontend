@@ -174,31 +174,10 @@ export const useTaskStore = defineStore('task', () => {
     }
   }
 
-  async function fetchAllTasks() {
-    const requestId = ++latestFetchRequestId
-    isLoading.value = true
-
-    try {
-      const nextTasks = await taskRepository.getAllTasks()
-
-      if (requestId !== latestFetchRequestId) {
-        return
-      }
-
-      tasks.value = nextTasks
-    } catch (error) {
-      console.error('[taskStore] fetchAllTasks failed', error)
-      toast.show('加载全部任务失败，请重试')
-      throw error
-    } finally {
-      if (requestId === latestFetchRequestId) {
-        isLoading.value = false
-      }
-    }
-  }
-
   function clearTasks() {
+    latestFetchRequestId++
     tasks.value = []
+    isLoading.value = false
   }
 
   async function addTask(
@@ -636,48 +615,6 @@ export const useTaskStore = defineStore('task', () => {
     } satisfies ArchivedCompletedSnapshot
   }
 
-  async function archiveAllCompletedTasks() {
-    const completedIds = tasks.value
-      .filter((task) => task.parent_id === null && task.is_completed)
-      .map((task) => task.id)
-    if (completedIds.length === 0) {
-      return undefined
-    }
-
-    const completedIdSet = new Set(completedIds)
-    const previousTasks = tasks.value.slice()
-
-    const success = await runTaskAction({
-      key: buildPendingOperationKey(TASK_OPERATION_TYPES.archiveCompleted, 'all'),
-      type: TASK_OPERATION_TYPES.archiveCompleted,
-      entityId: 'all',
-      before: () => {
-        tasks.value = tasks.value.filter((task) => !completedIdSet.has(task.id))
-      },
-      execute: async () => {
-        const archivedCount = await taskRepository.archiveCompletedTaskIds(completedIds)
-        if (archivedCount !== completedIds.length) {
-          throw new Error(
-            `[taskStore] archiveAllCompletedTasks mismatch: expected ${completedIds.length}, got ${archivedCount}`
-          )
-        }
-      },
-      rollback: () => {
-        tasks.value = previousTasks
-      },
-      errorMessage: '归档已完成任务失败，请重试',
-      logPrefix: '[taskStore] archiveAllCompletedTasks failed'
-    })
-
-    if (!success) {
-      return undefined
-    }
-
-    return {
-      taskIds: completedIds
-    }
-  }
-
   async function archiveTask(id: number) {
     if (typeof taskRepository.archiveTask !== 'function') {
       toast.show('当前环境暂不支持单个归档')
@@ -760,7 +697,6 @@ export const useTaskStore = defineStore('task', () => {
     _adjustPendingCount,
     initPendingCounts,
     fetchTasks,
-    fetchAllTasks,
     clearTasks,
     addTask,
     toggleTask,
@@ -773,7 +709,6 @@ export const useTaskStore = defineStore('task', () => {
     moveTaskToCategory,
     archiveTask,
     archiveCompletedTasks,
-    archiveAllCompletedTasks,
     removePendingCount,
     reorderTasks,
     isTaskDeleting,

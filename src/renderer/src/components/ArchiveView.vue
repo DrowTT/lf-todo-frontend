@@ -91,7 +91,7 @@ async function handleRestore(ids: number[]) {
       return
     }
 
-    const restoredCategoryId = resolveRestoredCategoryId(restoredGroup, app.categories.value)
+    const restoredCategoryId = resolveRestoredCategoryId(restoredGroup, app.customCategories.value)
     if (!restoredCategoryId) {
       toast.show('待办已取消归档', 'success')
       return
@@ -141,28 +141,27 @@ onUnmounted(() => {
 <template>
   <div class="archive-panel">
     <header class="archive-panel__header">
-      <div class="archive-panel__title-group">
+      <div
+        class="archive-panel__title-group"
+        :class="{ 'archive-panel__title-group--hidden': isSearchExpanded }"
+      >
         <h1 class="archive-panel__title">已归档</h1>
         <span class="archive-panel__count" :title="`${archiveStore.groups.length} 项已归档`">
           {{ archiveStore.groups.length }}
         </span>
       </div>
 
-      <div class="archive-panel__actions">
-        <TodoSearchBar
-          ref="searchBar"
-          v-model="searchQuery"
-          v-model:expanded="isSearchExpanded"
-          placeholder="筛选已归档..."
-        />
-
+      <div
+        class="archive-panel__actions"
+        :class="{ 'archive-panel__actions--hidden': isSearchExpanded }"
+      >
         <button
           v-if="filteredGroups.length > 0"
           class="archive-panel__secondary-btn"
           @click="toggleSelectAllVisible"
         >
-          <CheckSquare :size="13" />
-          {{ areAllVisibleSelected ? '清空选择' : '全选' }}
+          <CheckSquare :size="12" />
+          {{ areAllVisibleSelected ? '清空' : '全选' }}
         </button>
 
         <button
@@ -171,9 +170,18 @@ onUnmounted(() => {
           :disabled="archiveStore.isRestoring"
           @click="handleRestoreSelected"
         >
-          <RotateCcw :size="13" />
-          {{ archiveStore.isRestoring ? '恢复中...' : `恢复 (${selectedCount})` }}
+          <RotateCcw :size="12" />
+          {{ archiveStore.isRestoring ? '恢复中' : `恢复(${selectedCount})` }}
         </button>
+      </div>
+
+      <div class="archive-panel__search-layer">
+        <TodoSearchBar
+          ref="searchBar"
+          v-model="searchQuery"
+          v-model:expanded="isSearchExpanded"
+          placeholder="筛选已归档..."
+        />
       </div>
     </header>
 
@@ -231,14 +239,15 @@ onUnmounted(() => {
   overflow: hidden;
 
   &__header {
+    position: relative;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: $spacing-lg;
-    padding: 28px 32px 14px;
+    gap: 8px;
+    height: 38px;
+    padding: 2px 14px 8px 22px;
     background: $bg-primary;
     border-bottom: 1px solid $border-subtle;
-    -webkit-app-region: drag;
   }
 
   &__title-group {
@@ -246,12 +255,19 @@ onUnmounted(() => {
     min-width: 0;
     display: flex;
     align-items: baseline;
-    gap: 8px;
+    gap: 7px;
+    transition: opacity 0.14s ease 0.08s;
+
+    &--hidden {
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.1s ease 0s;
+    }
   }
 
   &__title {
     margin: 0;
-    font-size: 22px;
+    font-size: 20px;
     font-weight: 700;
     color: $text-primary;
     letter-spacing: -0.025em;
@@ -260,7 +276,7 @@ onUnmounted(() => {
   }
 
   &__count {
-    font-size: $font-md;
+    font-size: $font-sm;
     font-weight: 500;
     color: $text-muted;
     font-variant-numeric: tabular-nums;
@@ -269,9 +285,38 @@ onUnmounted(() => {
   &__actions {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
     flex-shrink: 0;
-    -webkit-app-region: no-drag;
+    padding-right: 34px;
+    transition: opacity 0.14s ease 0.08s;
+
+    &--hidden {
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.1s ease 0s;
+    }
+  }
+
+  &__search-layer {
+    position: absolute;
+    top: 2px;
+    bottom: 8px;
+    left: 22px;
+    right: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    pointer-events: none;
+
+    :deep(.todo-search) {
+      --collapsed-size: 28px;
+      pointer-events: auto;
+    }
+
+    :deep(.todo-search--expanded) {
+      width: 100%;
+      max-width: 100%;
+    }
   }
 
   &__badge {
@@ -300,15 +345,17 @@ onUnmounted(() => {
   &__primary-btn {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    padding: 7px 12px;
-    border-radius: $radius-md;
+    gap: 4px;
+    height: 24px;
+    padding: 0 9px;
+    border: none;
+    border-radius: 999px;
     font-size: $font-xs;
-    font-weight: 600;
+    font-weight: 500;
+    white-space: nowrap;
     cursor: pointer;
     transition:
       background-color $transition-fast,
-      border-color $transition-fast,
       color $transition-fast;
 
     &:disabled {
@@ -318,39 +365,58 @@ onUnmounted(() => {
   }
 
   &__secondary-btn {
-    border: 1px solid $border-color;
-    background: $bg-elevated;
+    background: rgba(24, 24, 27, 0.045);
     color: $text-secondary;
 
     &:hover:not(:disabled) {
-      border-color: $border-light;
       color: $text-primary;
-      background: $bg-subtle;
+      background: rgba(24, 24, 27, 0.09);
     }
   }
 
   &__primary-btn {
-    border: 1px solid $accent-color;
     background: $accent-color;
     color: #ffffff;
 
     &:hover:not(:disabled) {
-      border-color: $accent-hover;
       background: $accent-hover;
     }
   }
 
   &__body {
     flex: 1;
-    overflow-y: auto;
+    overflow-x: hidden;
+    overflow-y: scroll;
+    scrollbar-gutter: stable;
     background: $bg-primary;
+
+    &::-webkit-scrollbar {
+      width: 5px;
+    }
+
+    &::-webkit-scrollbar-track {
+      background: transparent;
+    }
+
+    &::-webkit-scrollbar-thumb {
+      background: transparent;
+      border-radius: 999px;
+    }
+
+    &:hover::-webkit-scrollbar-thumb {
+      background: rgba(24, 24, 27, 0.14);
+    }
+
+    &::-webkit-scrollbar-thumb:hover {
+      background: rgba(24, 24, 27, 0.28);
+    }
   }
 
   &__cards {
     display: flex;
     flex-direction: column;
-    gap: 4px;
-    padding: 12px 28px 40px;
+    gap: 2px;
+    padding: 4px 7px 28px 14px;
   }
 
   &__empty {
@@ -358,7 +424,8 @@ onUnmounted(() => {
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    min-height: 280px;
+    height: 100%;
+    min-height: 180px;
     gap: $spacing-md;
   }
 

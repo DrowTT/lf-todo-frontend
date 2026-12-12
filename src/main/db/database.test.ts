@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { closeDatabase, createTask, initDatabase } from './database'
+import { closeDatabase, createTask, initDatabase, searchTasks } from './database'
 
 const mockState = vi.hoisted(() => ({
   preparedSql: [] as string[],
@@ -105,5 +105,17 @@ describe('database 任务排序', () => {
     expect(createTaskSql).toContain('MAX(order_index) + 1')
     expect(createTaskSql).toContain('category_id = ? AND parent_id IS NULL')
     expect(mockState.createTaskRun).toHaveBeenCalledWith('新待办', 7, 7, null, null, 'medium')
+  })
+
+  it('应用搜索在结果条数限制之前排除系统分类', () => {
+    initDatabase()
+    const request = { query: '待办', categoryId: null, limit: 24 }
+
+    searchTasks(request, { customCategoriesOnly: true })
+    searchTasks(request)
+
+    const searchSql = mockState.preparedSql.filter((sql) => sql.includes('LIMIT @limit'))
+    expect(searchSql[0]).toMatch(/WHERE is_system = 0[\s\S]*LIMIT @limit/)
+    expect(searchSql[1]).not.toContain('WHERE is_system = 0')
   })
 })

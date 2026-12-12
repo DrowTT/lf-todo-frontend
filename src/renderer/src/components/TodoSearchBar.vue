@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onUnmounted, ref } from 'vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
 import { ListFilter, X } from 'lucide-vue-next'
 import { isPlainEscapeKey } from '../utils/ime'
 
@@ -18,12 +18,42 @@ const expanded = defineModel<boolean>('expanded', { default: false })
 
 const SEARCH_EXPAND_FOCUS_DELAY_MS = 120
 
+const searchRoot = ref<HTMLElement | null>(null)
 const searchInput = ref<HTMLInputElement | null>(null)
 const hasQuery = computed(() => query.value.trim().length > 0)
 const isInputInteractive = ref(false)
 const inputActive = computed(() => expanded.value && isInputInteractive.value)
 
 let focusTimer: ReturnType<typeof setTimeout> | null = null
+
+function handleOutsidePointerDown(event: PointerEvent) {
+  if (!expanded.value || hasQuery.value) return
+  const target = event.target as Node | null
+  if (target && searchRoot.value?.contains(target)) return
+
+  collapseIfEmpty()
+  searchInput.value?.blur()
+}
+
+function attachOutsideListener() {
+  document.addEventListener('pointerdown', handleOutsidePointerDown, true)
+}
+
+function detachOutsideListener() {
+  document.removeEventListener('pointerdown', handleOutsidePointerDown, true)
+}
+
+watch(
+  expanded,
+  (isExpanded) => {
+    if (isExpanded) {
+      attachOutsideListener()
+    } else {
+      detachOutsideListener()
+    }
+  },
+  { immediate: true }
+)
 
 function clearFocusTimer() {
   if (!focusTimer) return
@@ -102,6 +132,7 @@ function handleInputKeydown(event: KeyboardEvent) {
 
 onUnmounted(() => {
   clearFocusTimer()
+  detachOutsideListener()
 })
 
 defineExpose({
@@ -111,9 +142,11 @@ defineExpose({
 
 <template>
   <div
+    ref="searchRoot"
     class="todo-search"
     :class="{
       'todo-search--expanded': expanded,
+      'todo-search--has-query': hasQuery,
       'todo-search--interactive': inputActive,
       'todo-search--disabled': disabled
     }"
@@ -233,8 +266,8 @@ defineExpose({
 }
 
 .todo-search__trigger {
-  width: 30px;
-  height: 30px;
+  width: var(--collapsed-size);
+  height: var(--collapsed-size);
   cursor: pointer;
 
   .todo-search:hover:not(.todo-search--disabled) &,
@@ -254,7 +287,7 @@ defineExpose({
   background: transparent;
   color: $text-primary;
   font-size: $font-sm;
-  line-height: 30px;
+  line-height: normal;
   outline: none;
   opacity: 0;
   pointer-events: none;

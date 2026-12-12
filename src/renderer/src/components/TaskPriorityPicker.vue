@@ -59,7 +59,9 @@ function handleClick() {
 @use '../styles/variables' as *;
 
 .priority-trigger {
-  --priority-text: rgba(196, 125, 43, 0.86);
+  --priority-text: rgba(196, 125, 43, 0.9);
+  --priority-ring: rgba(196, 125, 43, 0.82);
+  --priority-fill: rgba(196, 125, 43, 0.07);
   --priority-soft: rgba(196, 125, 43, 0.06);
   --priority-soft-hover: rgba(196, 125, 43, 0.1);
   --priority-border: rgba(196, 125, 43, 0.16);
@@ -67,12 +69,12 @@ function handleClick() {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
-  min-width: 54px;
-  height: 28px;
-  padding: 0 10px;
+  gap: 5px;
+  min-width: 44px;
+  height: 26px;
+  padding: 0 7px;
   border: 1px solid transparent;
-  border-radius: 9px;
+  border-radius: 7px;
   background: transparent;
   color: var(--priority-text);
   cursor: pointer;
@@ -102,33 +104,42 @@ function handleClick() {
   }
 
   &--high {
-    --priority-text: rgba(200, 75, 75, 0.9);
+    --priority-text: rgba(200, 75, 75, 0.92);
+    --priority-ring: rgba(200, 75, 75, 0.88);
+    --priority-fill: rgba(200, 75, 75, 0.09);
     --priority-soft: rgba(200, 75, 75, 0.07);
     --priority-soft-hover: rgba(200, 75, 75, 0.11);
     --priority-border: rgba(200, 75, 75, 0.16);
   }
 
   &--medium {
-    --priority-text: rgba(196, 125, 43, 0.86);
+    --priority-text: rgba(196, 125, 43, 0.9);
+    --priority-ring: rgba(196, 125, 43, 0.82);
+    --priority-fill: rgba(196, 125, 43, 0.07);
     --priority-soft: rgba(196, 125, 43, 0.06);
     --priority-soft-hover: rgba(196, 125, 43, 0.1);
     --priority-border: rgba(196, 125, 43, 0.16);
   }
 
   &--low {
-    --priority-text: rgba(113, 113, 122, 0.86);
+    --priority-text: rgba(113, 113, 122, 0.88);
+    --priority-ring: rgba(139, 149, 165, 0.68);
+    --priority-fill: transparent;
     --priority-soft: rgba(24, 24, 27, 0.05);
     --priority-soft-hover: rgba(24, 24, 27, 0.08);
     --priority-border: rgba(24, 24, 27, 0.12);
   }
 }
 
+/* 与下方待办圆圈复选框保持同一视觉语言 */
 .priority-trigger__accent {
-  width: 3px;
-  height: 14px;
-  border-radius: 999px;
-  background: currentColor;
-  opacity: 0.78;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 1.5px solid var(--priority-ring);
+  background: var(--priority-fill);
+  box-sizing: border-box;
+  flex-shrink: 0;
 }
 
 .priority-trigger__code {

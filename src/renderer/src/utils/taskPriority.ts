@@ -18,14 +18,14 @@ export const TASK_PRIORITY_OPTIONS: TaskPriorityOption[] = [
   {
     value: 'medium',
     code: 'P2',
-    title: '常规优先级',
-    hint: '默认节奏'
+    title: '中优先级',
+    hint: '常规推进'
   },
   {
     value: 'low',
     code: 'P3',
     title: '低优先级',
-    hint: '稍后处理'
+    hint: '默认节奏'
   }
 ]
 

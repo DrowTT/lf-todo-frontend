@@ -7,27 +7,19 @@ import AppTooltip from './components/AppTooltip.vue'
 import CategoryList from './components/CategoryList.vue'
 import ConfirmDialog from './components/ConfirmDialog.vue'
 import GlobalSearchDialog from './components/GlobalSearchDialog.vue'
-import PomodoroView from './components/PomodoroView.vue'
 import SettingsPanel from './components/SettingsPanel.vue'
 import ToastMessage from './components/ToastMessage.vue'
 import TodoList from './components/TodoList.vue'
 import { useHotkeys } from './composables/useHotkeys'
-import { useSidebarResize } from './composables/useSidebarResize'
 import TitleBar from './layout/TitleBar.vue'
-import {
-  MIN_MAIN_WINDOW_WIDTH,
-  MIN_SIDEBAR_WIDTH,
-  MIN_TODO_WIDTH
-} from '../../shared/constants/layout'
+import { MIN_MAIN_WINDOW_WIDTH, MIN_TODO_WIDTH } from '../../shared/constants/layout'
 import { useAppSessionStore } from './store/appSession'
 import { useGlobalSearchStore } from './store/globalSearch'
-import { usePomodoroStore } from './store/pomodoro'
 import { useSettingsStore } from './store/settings'
 
 const runtime = useAppRuntime()
 const app = useAppFacade()
-const { current, handleConfirm, handleCancel, confirm } = runtime.confirm
-const pomodoroStore = usePomodoroStore()
+const { current, handleConfirm, handleCancel } = runtime.confirm
 const settingsStore = useSettingsStore()
 const appSessionStore = useAppSessionStore()
 const globalSearchStore = useGlobalSearchStore()
@@ -54,7 +46,6 @@ const INTERACTIVE_FOCUS_SELECTOR = [
 
 useAppBootstrap()
 useHotkeys()
-const { sidebarWidth, startResize } = useSidebarResize()
 
 const currentMainView = computed(() => appSessionStore.currentMainView)
 
@@ -86,36 +77,19 @@ function handleWindowKeydown(event: KeyboardEvent): void {
   runtime.window.hideToTray()
 }
 
-async function confirmQuitIfNeeded(): Promise<boolean> {
-  if (!pomodoroStore.activeSession) return true
-
-  const confirmed = await confirm('退出将终止当前番茄钟，且不会记录本次专注。确认继续退出吗？')
-  if (!confirmed) return false
-
-  await settingsStore.setPomodoroActiveSession(null)
-  return true
-}
-
-async function handleCloseRequest() {
+function handleCloseRequest() {
   if (!runtime.window.isAvailable) return
 
-  if (settingsStore.settings.closeToTray || !pomodoroStore.activeSession) {
+  if (settingsStore.settings.closeToTray) {
     runtime.window.close()
     return
   }
 
-  const confirmed = await confirmQuitIfNeeded()
-  if (!confirmed) return
-
   runtime.window.quit()
 }
 
-async function handleQuitRequested() {
+function handleQuitRequested() {
   if (!runtime.window.isAvailable) return
-
-  const confirmed = await confirmQuitIfNeeded()
-  if (!confirmed) return
-
   runtime.window.quit()
 }
 
@@ -128,7 +102,7 @@ onMounted(() => {
 
   if (runtime.window.isAvailable) {
     stopQuitRequestedListener = runtime.window.onQuitRequested(() => {
-      void handleQuitRequested()
+      handleQuitRequested()
     })
     stopQuickAddCommittedListener = runtime.window.onQuickAddCommitted(() => {
       void app.fetchCategories()
@@ -148,24 +122,19 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div class="app-container">
-    <div class="app-shell" :style="{ minWidth: `${MIN_MAIN_WINDOW_WIDTH}px` }">
-      <CategoryList
-        class="app-shell__sidebar"
-        :style="{ width: `${sidebarWidth}px`, minWidth: `${MIN_SIDEBAR_WIDTH}px` }"
-      />
-      <div
-        class="app-shell__resizer"
-        :style="{ left: `${sidebarWidth}px` }"
-        @mousedown="startResize"
-      ></div>
-      <main class="app-shell__main" :style="{ minWidth: `${MIN_TODO_WIDTH}px` }">
+  <div class="notebook-shell" :style="{ minWidth: `${MIN_MAIN_WINDOW_WIDTH}px` }">
+    <!-- 左侧完整通顶纯白便签纸页（红绿灯完整落在白纸上） -->
+    <main class="notebook-sheet" :style="{ minWidth: `${MIN_TODO_WIDTH}px` }">
+      <TitleBar @close-request="handleCloseRequest" />
+      <div class="notebook-sheet__content">
         <TodoList v-if="currentMainView === 'tasks'" />
-        <PomodoroView v-else-if="currentMainView === 'pomodoro'" />
-        <SettingsPanel v-else-if="currentMainView === 'settings'" />
-      </main>
-    </div>
-    <TitleBar @close-request="handleCloseRequest" />
+        <SettingsPanel v-else />
+      </div>
+    </main>
+
+    <!-- 右侧通顶哑光雾灰槽 + 圆润活页索引耳片（实体笔记本右翻直觉） -->
+    <CategoryList />
+
     <ConfirmDialog
       :visible="current !== null"
       :message="current?.message ?? ''"
@@ -181,60 +150,32 @@ onUnmounted(() => {
 <style scoped lang="scss">
 @use './styles/variables' as *;
 
-.app-container {
+.notebook-shell {
   position: relative;
   display: flex;
-  flex-direction: column;
   height: 100vh;
-  background: $bg-primary;
+  background: #e4e7ec;
   color: $text-primary;
-}
-
-.app-shell {
-  position: relative;
-  display: flex;
-  flex: 1;
-  height: 100%;
   overflow: hidden;
 }
 
-.app-shell__sidebar {
-  height: 100%;
-  flex-shrink: 0;
-}
-
-.app-shell__resizer {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 10px;
-  cursor: col-resize;
-  background: transparent;
-  z-index: 99;
-  transform: translateX(-50%);
-
-  &::after {
-    content: '';
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    left: 50%;
-    width: 1px;
-    background: transparent;
-    transition: background-color $transition-normal;
-  }
-
-  &:hover::after {
-    background: rgba(24, 24, 27, 0.22);
-  }
-}
-
-.app-shell__main {
+/* 右侧完整纯白纸页，柔和微投影压在雾灰书脊上 */
+.notebook-sheet {
+  position: relative;
+  z-index: 2;
   flex: 1;
   min-width: 0;
   height: 100%;
   display: flex;
+  flex-direction: column;
   overflow: hidden;
   background: $bg-primary;
+}
+
+.notebook-sheet__content {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  overflow: hidden;
 }
 </style>

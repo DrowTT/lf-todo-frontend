@@ -11,7 +11,6 @@ import { useTaskMoveDrag } from '../composables/useTaskMoveDrag'
 import { useGlobalSearchStore } from '../store/globalSearch'
 import { useTaskStore } from '../store/task'
 import type { Task } from '../../../shared/types/models'
-import { getCategoryDisplayName } from '../utils/taskNavigation'
 import ArchiveView from './ArchiveView.vue'
 import TaskMoveContextMenu from './TaskMoveContextMenu.vue'
 import TaskPanelHeader from './TaskPanelHeader.vue'
@@ -41,19 +40,13 @@ const { dragTaskId, dropHandled, dropCategoryId, startTaskMoveDrag, clearTaskMov
 
 const isArchivePane = computed(() => isArchiveTaskViewActive.value)
 const currentViewTitle = computed(() => app.currentTaskViewLabel.value)
-const isAllTasksView = computed(() => app.isAllTasksView.value)
-const isSystemTaskView = computed(() => app.isSystemTaskViewActive.value)
-const hasTaskScope = computed(() => app.currentTaskScopeKey.value !== null)
+const hasTaskScope = computed(() => app.currentCategory.value !== null)
 const normalizedSearchQuery = computed(() => searchQuery.value.trim().toLocaleLowerCase())
 const hasActiveSearch = computed(() => normalizedSearchQuery.value.length > 0)
-const canDragSortTasks = computed(() => !hasActiveSearch.value && !isSystemTaskView.value)
-const currentPendingCount = computed(() => {
-  if (isAllTasksView.value) {
-    return app.allPendingCount.value
-  }
-
-  return tasks.value.filter((task) => !task.is_completed && task.parent_id === null).length
-})
+const canDragSortTasks = computed(() => !hasActiveSearch.value)
+const currentPendingCount = computed(
+  () => tasks.value.filter((task) => !task.is_completed && task.parent_id === null).length
+)
 const completedCount = computed(() => tasks.value.filter((task) => task.is_completed).length)
 const filteredTasks = computed(() => {
   if (!normalizedSearchQuery.value) {
@@ -78,25 +71,16 @@ const taskMoveTargets = computed(() => {
     return []
   }
 
-  return app.categories.value
+  return app.customCategories.value
     .filter((category) => category.id !== task.category_id)
     .map((category) => ({
       id: category.id,
-      label: getCategoryDisplayName(category)
+      label: category.name
     }))
 })
-const archiveCompletedTitle = computed(() =>
-  isSystemTaskView.value ? `归档“${currentViewTitle.value}”视图中的已完成任务` : '归档当前分类中的已完成任务'
-)
-const archiveCompletedLabel = computed(() =>
-  isSystemTaskView.value
-    ? `归档全部已完成 (${completedCount.value})`
-    : `归档已完成 (${completedCount.value})`
-)
-const archiveCompletedConfirmText = computed(() =>
-  isSystemTaskView.value
-    ? `确认归档“${currentViewTitle.value}”视图中的 ${completedCount.value} 个已完成待办吗？`
-    : `确认归档当前分类中的 ${completedCount.value} 个已完成待办吗？`
+const archiveCompletedLabel = computed(() => `归档已完成 (${completedCount.value})`)
+const archiveCompletedConfirmText = computed(
+  () => `确认归档当前分类中的 ${completedCount.value} 个已完成待办吗？`
 )
 const taskContextMenuStyle = computed(() => ({
   left: `${taskContextMenu.value.x}px`,
@@ -146,7 +130,7 @@ const onDragEnd = async () => {
   const draggedTaskId = dragTaskId.value
   const targetCategoryId = dropCategoryId.value
 
-  if (!wasDroppedToCategory && !isSystemTaskView.value) {
+  if (!wasDroppedToCategory) {
     await app.reorderTasks(dragStartOrder.value)
   }
 
@@ -249,6 +233,7 @@ onUnmounted(() => {
 
     <div v-else class="todo-panel">
       <TaskPanelHeader
+        v-if="hasTaskScope"
         ref="taskPanelHeader"
         v-model:search-query="searchQuery"
         v-model:search-expanded="isSearchExpanded"
@@ -258,7 +243,7 @@ onUnmounted(() => {
         :is-reordering="taskStore.isReorderingTasks"
         :completed-count="completedCount"
         :is-archiving-completed="taskStore.isArchivingCompleted"
-        :archive-title="archiveCompletedTitle"
+        archive-title="归档当前分类中的已完成任务"
         :archive-label="archiveCompletedLabel"
         @archive-completed="handleArchiveCompleted"
       />
@@ -278,21 +263,15 @@ onUnmounted(() => {
             <div class="todo-panel__empty-glow">
               <ClipboardList class="todo-panel__empty-svg" :size="32" />
             </div>
-            <div class="todo-panel__empty-title">请选择暂存区、全部或一个分类</div>
-            <div class="todo-panel__empty-hint">左侧导航会把视图、分类和归档明确分开</div>
+            <div class="todo-panel__empty-title">暂无分类</div>
+            <div class="todo-panel__empty-hint">点击右侧「+」新建分类后即可添加待办</div>
           </div>
           <div v-else-if="tasks.length === 0" class="todo-panel__empty">
             <div class="todo-panel__empty-glow todo-panel__empty-glow--spark">
               <Sparkles class="todo-panel__empty-svg" :size="32" />
             </div>
             <div class="todo-panel__empty-title">暂无任务</div>
-            <div class="todo-panel__empty-hint">
-              {{
-                isSystemTaskView
-                  ? `这里会展示符合“${currentViewTitle}”条件的待办`
-                  : '在上方输入框添加你的第一个待办吧'
-              }}
-            </div>
+            <div class="todo-panel__empty-hint">在上方输入框添加你的第一个待办吧</div>
           </div>
           <div v-else-if="filteredTasks.length === 0" class="todo-panel__empty">
             <div class="todo-panel__empty-glow">
@@ -373,16 +352,38 @@ onUnmounted(() => {
 
 .todo-panel__body {
   flex: 1;
-  overflow-y: auto;
+  overflow-x: hidden;
+  overflow-y: scroll;
   scrollbar-gutter: stable;
   background: $bg-primary;
+
+  &::-webkit-scrollbar {
+    width: 5px;
+  }
+
+  &::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  &::-webkit-scrollbar-thumb {
+    background: transparent;
+    border-radius: 999px;
+  }
+
+  &:hover::-webkit-scrollbar-thumb {
+    background: rgba(24, 24, 27, 0.14);
+  }
+
+  &::-webkit-scrollbar-thumb:hover {
+    background: rgba(24, 24, 27, 0.28);
+  }
 }
 
 .todo-panel__cards {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: 6px 32px 40px;
+  gap: 1px;
+  padding: 2px 7px 32px 14px;
 }
 
 .todo-panel__empty {
@@ -390,7 +391,8 @@ onUnmounted(() => {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  height: 280px;
+  height: 100%;
+  min-height: 180px;
   gap: $spacing-md;
 }
 
@@ -429,7 +431,8 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 240px;
+  height: 100%;
+  min-height: 180px;
 }
 
 .todo-panel__spinner {

@@ -1,74 +1,194 @@
 <template>
-  <div v-if="!isMac" class="window-controls">
-    <button
-      v-tooltip="isAlwaysOnTop ? '取消置顶' : '窗口置顶'"
-      class="window-controls__btn window-controls__btn--pin"
-      :class="{ 'is-active': isAlwaysOnTop }"
-      @click="handleTogglePin"
-    >
-      <Pin :size="14" style="transform: rotate(45deg)" />
-    </button>
-    <button
-      v-tooltip="'最小化'"
-      class="window-controls__btn window-controls__btn--minimize"
-      @click="handleMinimize"
-    >
-      <Minus :size="14" />
-    </button>
-    <button
-      v-tooltip="isMaximized ? '还原' : '最大化'"
-      class="window-controls__btn window-controls__btn--maximize"
-      @click="handleToggleMaximize"
-    >
-      <IconRestore v-if="isMaximized" />
-      <Square v-else :size="12" :stroke-width="1.5" />
-    </button>
-    <button
-      v-tooltip="'关闭'"
-      class="window-controls__btn window-controls__btn--close"
-      @click="handleClose"
-    >
-      <X :size="14" />
-    </button>
-  </div>
+  <header class="sheet-topbar" :class="{ 'sheet-topbar--mac': isMac }">
+    <div class="sheet-topbar__left">
+      <div v-if="!isMac" class="sheet-topbar__brand">
+        <span class="sheet-topbar__brand-dot"></span>
+        <span>极简待办</span>
+      </div>
+      <div
+        v-if="codexStatusVisible"
+        v-tooltip="codexStatusTitle"
+        class="sheet-topbar__codex"
+        :class="`sheet-topbar__codex--${codexStatusVariant}`"
+      >
+        <span class="sheet-topbar__codex-dot"></span>
+        <span>{{ codexStatusLabel }}</span>
+      </div>
+    </div>
+
+    <div class="sheet-topbar__tools">
+      <button
+        v-tooltip="`全局搜索 (${globalSearchShortcutLabel})`"
+        type="button"
+        class="sheet-topbar__icon-btn"
+        aria-label="全局搜索"
+        @click="handleOpenGlobalSearch"
+      >
+        <Search :size="14" :stroke-width="1.8" />
+      </button>
+
+      <button
+        v-tooltip="isArchiveActive ? '返回待办' : '已归档'"
+        type="button"
+        class="sheet-topbar__icon-btn"
+        :class="{ 'sheet-topbar__icon-btn--active': isArchiveActive }"
+        aria-label="已归档"
+        :aria-pressed="isArchiveActive"
+        @click="app.toggleArchivePane()"
+      >
+        <Archive :size="14" :stroke-width="1.8" />
+      </button>
+
+      <button
+        v-tooltip="isSettingsActive ? '返回待办' : '设置'"
+        type="button"
+        class="sheet-topbar__icon-btn"
+        :class="{ 'sheet-topbar__icon-btn--active': isSettingsActive }"
+        aria-label="设置"
+        @click="handleToggleSettings"
+      >
+        <Settings :size="14" :stroke-width="1.8" />
+      </button>
+
+      <template v-if="!isMac">
+        <span class="sheet-topbar__divider" aria-hidden="true"></span>
+        <button
+          v-tooltip="isAlwaysOnTop ? '取消置顶' : '窗口置顶'"
+          type="button"
+          class="sheet-topbar__win-btn"
+          :class="{ 'sheet-topbar__win-btn--active': isAlwaysOnTop }"
+          @click="handleTogglePin"
+        >
+          <Pin :size="13" style="transform: rotate(45deg)" />
+        </button>
+        <button
+          v-tooltip="'最小化'"
+          type="button"
+          class="sheet-topbar__win-btn"
+          @click="handleMinimize"
+        >
+          <Minus :size="13" />
+        </button>
+        <button
+          v-tooltip="'关闭'"
+          type="button"
+          class="sheet-topbar__win-btn sheet-topbar__win-btn--close"
+          @click="handleClose"
+        >
+          <X :size="13" />
+        </button>
+      </template>
+    </div>
+  </header>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
-import { Minus, Pin, Square, X } from 'lucide-vue-next'
+import { Archive, Minus, Pin, Search, Settings, X } from 'lucide-vue-next'
+import { useAppFacade } from '../app/facade/useAppFacade'
 import { useAppRuntime } from '../app/runtime'
-import IconRestore from '../components/icons/IconRestore.vue'
+import { useHotkeys } from '../composables/useHotkeys'
+import { useAppSessionStore } from '../store/appSession'
+import { useGlobalSearchStore } from '../store/globalSearch'
+import type { CodexControlStatusEvent } from '../../../shared/types/models'
 
 const emit = defineEmits<{
   'close-request': []
 }>()
 
-const isAlwaysOnTop = ref(false)
-const isMaximized = ref(false)
+const app = useAppFacade()
+const { isArchiveTaskViewActive: isArchiveActive } = app
+const appSessionStore = useAppSessionStore()
+const globalSearchStore = useGlobalSearchStore()
 const windowService = useAppRuntime().window
-const stopAlwaysOnTopListener = ref<(() => void) | null>(null)
-const stopMaximizedListener = ref<(() => void) | null>(null)
-const isMac = computed(() => navigator.platform.toLowerCase().includes('mac'))
+const { hotkeyConfig } = useHotkeys()
 
-const handleTogglePin = () => {
+const isAlwaysOnTop = ref(false)
+const stopAlwaysOnTopListener = ref<(() => void) | null>(null)
+const stopCodexControlStatusListener = ref<(() => void) | null>(null)
+const codexStatus = ref<CodexControlStatusEvent | null>(null)
+let codexStatusTimer: ReturnType<typeof setTimeout> | null = null
+
+const isMac = computed(() => navigator.platform.toLowerCase().includes('mac'))
+const globalSearchShortcutLabel = computed(() => hotkeyConfig.openGlobalSearch.label)
+const isSettingsActive = computed(() => appSessionStore.currentMainView === 'settings')
+
+const codexStatusVisible = computed(() => codexStatus.value !== null)
+const codexStatusVariant = computed(() =>
+  codexStatus.value?.status === 'changed' ? 'changed' : 'running'
+)
+const codexStatusLabel = computed(() =>
+  codexStatus.value?.status === 'changed' ? '已更新' : '操作中'
+)
+const codexStatusTitle = computed(() => {
+  const current = codexStatus.value
+  if (!current) return ''
+  const action =
+    current.method === 'applyTaskOperations'
+      ? current.operationCount > 0
+        ? `整理 ${current.operationCount} 项`
+        : '整理待办'
+      : '读取待办'
+  const prefix = current.status === 'changed' ? 'Codex 已更新' : 'Codex 正在操作'
+  return `${prefix}：${action}`
+})
+
+function clearCodexStatusTimer(): void {
+  if (!codexStatusTimer) return
+  clearTimeout(codexStatusTimer)
+  codexStatusTimer = null
+}
+
+function scheduleCodexStatusClear(delayMs: number): void {
+  clearCodexStatusTimer()
+  codexStatusTimer = setTimeout(() => {
+    codexStatus.value = null
+    codexStatusTimer = null
+  }, delayMs)
+}
+
+function handleCodexControlStatus(payload: CodexControlStatusEvent): void {
+  if (payload.status === 'running') {
+    clearCodexStatusTimer()
+    codexStatus.value = payload
+    return
+  }
+
+  if (payload.status === 'changed') {
+    codexStatus.value = payload
+    scheduleCodexStatusClear(3200)
+    return
+  }
+
+  scheduleCodexStatusClear(700)
+}
+
+function handleOpenGlobalSearch() {
+  globalSearchStore.open({ scope: 'all' })
+}
+
+function handleToggleSettings() {
+  if (isSettingsActive.value) {
+    appSessionStore.setCurrentMainView('tasks')
+    return
+  }
+
+  appSessionStore.setCurrentMainView('settings')
+}
+
+function handleTogglePin() {
   if (windowService.isAvailable) {
     windowService.toggleAlwaysOnTop()
   }
 }
 
-const handleMinimize = () => {
+function handleMinimize() {
   if (windowService.isAvailable) {
     windowService.minimize()
   }
 }
 
-const handleToggleMaximize = () => {
-  if (windowService.isAvailable) {
-    windowService.toggleMaximize()
-  }
-}
-
-const handleClose = () => {
+function handleClose() {
   emit('close-request')
 }
 
@@ -77,67 +197,174 @@ onMounted(() => {
     stopAlwaysOnTopListener.value = windowService.onAlwaysOnTopChanged((flag: boolean) => {
       isAlwaysOnTop.value = flag
     })
-    stopMaximizedListener.value = windowService.onMaximizedChanged((flag: boolean) => {
-      isMaximized.value = flag
-    })
+    stopCodexControlStatusListener.value =
+      windowService.onCodexControlStatusChanged(handleCodexControlStatus)
   }
 })
 
 onUnmounted(() => {
   stopAlwaysOnTopListener.value?.()
-  stopMaximizedListener.value?.()
+  stopCodexControlStatusListener.value?.()
+  clearCodexStatusTimer()
 })
 </script>
 
 <style scoped lang="scss">
 @use '../styles/variables' as *;
 
-.window-controls {
-  position: fixed;
-  top: 0;
-  right: 0;
-  z-index: $z-sticky;
+/* 无底线、融于纯白纸页顶部的极简拖拽工具条 */
+.sheet-topbar {
+  position: relative;
   display: flex;
   align-items: center;
+  justify-content: space-between;
   height: 36px;
+  padding: 2px 14px 0 22px;
+  background: transparent;
+  user-select: none;
+  flex-shrink: 0;
+  -webkit-app-region: drag;
+
+  &--mac {
+    height: 38px;
+    padding: 4px 14px 0 74px;
+  }
+}
+
+.sheet-topbar__left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.sheet-topbar__brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: $text-muted;
+  white-space: nowrap;
+}
+
+.sheet-topbar__brand-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: $text-secondary;
+  flex-shrink: 0;
+}
+
+.sheet-topbar__codex {
+  -webkit-app-region: no-drag;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: $bg-subtle;
+  border: 1px solid $border-subtle;
+  color: $text-secondary;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+
+  &--changed {
+    border-color: rgba($success-color, 0.24);
+    background: rgba($success-color, 0.08);
+    color: $success-color;
+  }
+}
+
+.sheet-topbar__codex-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: $signal-color;
+  flex-shrink: 0;
+
+  .sheet-topbar__codex--changed & {
+    background: $success-color;
+  }
+}
+
+.sheet-topbar__tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
   -webkit-app-region: no-drag;
 }
 
-.window-controls__btn {
-  display: flex;
+.sheet-topbar__icon-btn {
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 42px;
-  height: 100%;
-  background: transparent;
+  width: 26px;
+  height: 26px;
+  padding: 0;
   border: none;
+  border-radius: 6px;
+  background: transparent;
   color: $text-muted;
   cursor: pointer;
-  outline: none;
   transition:
     background-color $transition-fast,
     color $transition-fast;
 
   &:hover {
-    background: rgba(24, 24, 27, 0.06);
+    background: $bg-subtle;
     color: $text-primary;
+  }
+
+  &--active {
+    background: rgba(24, 24, 27, 0.08);
+    color: $text-primary;
+
+    &:hover {
+      background: rgba(24, 24, 27, 0.12);
+    }
   }
 }
 
-.window-controls__btn--pin {
-  &.is-active {
-    background: $accent-soft;
-    color: $text-primary;
-  }
-
-  &:hover {
-    background: $accent-soft;
-    color: $text-primary;
-  }
+.sheet-topbar__divider {
+  width: 1px;
+  height: 13px;
+  margin: 0 3px;
+  background: $border-subtle;
 }
 
-.window-controls__btn--close {
+.sheet-topbar__win-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: $text-muted;
+  cursor: pointer;
+  transition:
+    background-color $transition-fast,
+    color $transition-fast;
+
   &:hover {
+    background: $bg-subtle;
+    color: $text-primary;
+  }
+
+  &--active {
+    background: rgba(24, 24, 27, 0.08);
+    color: $text-primary;
+  }
+
+  &--close:hover {
     background: $danger-color;
     color: #ffffff;
   }

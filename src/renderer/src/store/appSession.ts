@@ -2,25 +2,19 @@ import { ref } from 'vue'
 import { defineStore } from 'pinia'
 import { DEFAULT_TASK_PRIORITY, TASK_PRIORITY_VALUES } from '../../../shared/constants/task'
 import type { TaskDueState, TaskPriority } from '../../../shared/types/models'
-import { readStoredJson, readStoredNumber, writeStoredJson } from '../utils/localStorage'
-import { CURRENT_CATEGORY_STORAGE_KEY } from './category'
+import { readStoredJson, writeStoredJson } from '../utils/localStorage'
 import {
-  buildTaskViewFromLegacyState,
-  getTaskListView,
-  getTaskPaneView,
+  ARCHIVE_TASK_VIEW,
+  createCategoryTaskView,
   normalizeTaskView,
-  type TaskListView,
-  type TaskPaneView,
   type TaskView
 } from '../utils/taskNavigation'
 
-export type MainView = 'tasks' | 'pomodoro' | 'settings'
+export type MainView = 'tasks' | 'settings'
 type TaskDraftScopeKey = string | number | null
 
 interface SessionSnapshot {
   currentMainView: MainView
-  taskPaneView: TaskPaneView
-  taskListView: TaskListView
   selectedTaskView: TaskView
   taskDrafts: Record<string, string>
   taskDueDrafts: Record<string, TaskDueState>
@@ -31,25 +25,21 @@ interface SessionSnapshot {
 const STORAGE_KEY = 'lf-todo:app-session'
 
 function loadSnapshot(): SessionSnapshot {
-  const parsed = readStoredJson<Partial<SessionSnapshot>>(STORAGE_KEY, {})
-  const taskPaneView = parsed.taskPaneView === 'archive' ? 'archive' : 'active'
-  const taskListView = parsed.taskListView === 'all' ? 'all' : 'category'
-  const legacyTaskView = buildTaskViewFromLegacyState({
-    taskPaneView,
-    taskListView,
-    categoryId: readStoredNumber(CURRENT_CATEGORY_STORAGE_KEY)
-  })
-  const selectedTaskView = normalizeTaskView(parsed.selectedTaskView, legacyTaskView)
+  const parsed =
+    readStoredJson<(Partial<SessionSnapshot> & { taskPaneView?: unknown }) | null>(
+      STORAGE_KEY,
+      {}
+    ) ?? {}
+  const categoryView = createCategoryTaskView(null)
+  const selectedTaskView = normalizeTaskView(
+    parsed.selectedTaskView,
+    parsed.selectedTaskView === undefined && parsed.taskPaneView === 'archive'
+      ? ARCHIVE_TASK_VIEW
+      : categoryView
+  )
 
   return {
-    currentMainView:
-      parsed.currentMainView === 'pomodoro'
-        ? 'pomodoro'
-        : parsed.currentMainView === 'settings'
-          ? 'settings'
-          : 'tasks',
-    taskPaneView: getTaskPaneView(selectedTaskView),
-    taskListView: getTaskListView(selectedTaskView),
+    currentMainView: parsed.currentMainView === 'settings' ? 'settings' : 'tasks',
     selectedTaskView,
     taskDrafts: parsed.taskDrafts ?? {},
     taskDueDrafts: normalizeTaskDueDrafts(parsed.taskDueDrafts),
@@ -120,41 +110,15 @@ function normalizeTaskPriorityDrafts(value: unknown): Record<string, TaskPriorit
 export const useAppSessionStore = defineStore('appSession', () => {
   const hydrated = ref(false)
   const currentMainView = ref<MainView>('tasks')
-  const taskPaneView = ref<TaskPaneView>('active')
-  const taskListView = ref<TaskListView>('category')
-  const selectedTaskView = ref<TaskView>(
-    buildTaskViewFromLegacyState({
-      taskPaneView: 'active',
-      taskListView: 'category',
-      categoryId: null
-    })
-  )
+  const selectedTaskView = ref<TaskView>(createCategoryTaskView(null))
   const taskDrafts = ref<Record<string, string>>({})
   const taskDueDrafts = ref<Record<string, TaskDueState>>({})
   const taskPriorityDrafts = ref<Record<string, TaskPriority>>({})
   const subTaskDrafts = ref<Record<string, string>>({})
 
-  function syncLegacyTaskViewFields(view: TaskView) {
-    taskPaneView.value = getTaskPaneView(view)
-    taskListView.value = getTaskListView(view)
-  }
-
-  function buildTaskViewFromCurrentLegacyState() {
-    return buildTaskViewFromLegacyState({
-      taskPaneView: taskPaneView.value,
-      taskListView: taskListView.value,
-      categoryId:
-        selectedTaskView.value.kind === 'category'
-          ? selectedTaskView.value.categoryId
-          : readStoredNumber(CURRENT_CATEGORY_STORAGE_KEY)
-    })
-  }
-
   function persist() {
     const snapshot: SessionSnapshot = {
       currentMainView: currentMainView.value,
-      taskPaneView: taskPaneView.value,
-      taskListView: taskListView.value,
       selectedTaskView: selectedTaskView.value,
       taskDrafts: taskDrafts.value,
       taskDueDrafts: taskDueDrafts.value,
@@ -170,7 +134,6 @@ export const useAppSessionStore = defineStore('appSession', () => {
     const snapshot = loadSnapshot()
     currentMainView.value = snapshot.currentMainView
     selectedTaskView.value = snapshot.selectedTaskView
-    syncLegacyTaskViewFields(snapshot.selectedTaskView)
     taskDrafts.value = snapshot.taskDrafts
     taskDueDrafts.value = snapshot.taskDueDrafts
     taskPriorityDrafts.value = snapshot.taskPriorityDrafts
@@ -183,41 +146,8 @@ export const useAppSessionStore = defineStore('appSession', () => {
     persist()
   }
 
-  function setTaskPaneView(view: TaskPaneView) {
-    taskPaneView.value = view
-    selectedTaskView.value = buildTaskViewFromCurrentLegacyState()
-    syncLegacyTaskViewFields(selectedTaskView.value)
-    persist()
-  }
-
-  function setTaskListView(view: TaskListView) {
-    taskListView.value = view
-    selectedTaskView.value = buildTaskViewFromCurrentLegacyState()
-    syncLegacyTaskViewFields(selectedTaskView.value)
-    persist()
-  }
-
   function setSelectedTaskView(view: TaskView) {
     selectedTaskView.value = view
-    syncLegacyTaskViewFields(view)
-    persist()
-  }
-
-  function syncSelectedTaskViewCategoryId(categoryId: number | null) {
-    if (selectedTaskView.value.kind !== 'category') {
-      return
-    }
-
-    if (selectedTaskView.value.categoryId === categoryId) {
-      return
-    }
-
-    selectedTaskView.value = buildTaskViewFromLegacyState({
-      taskPaneView: 'active',
-      taskListView: 'category',
-      categoryId
-    })
-    syncLegacyTaskViewFields(selectedTaskView.value)
     persist()
   }
 
@@ -334,8 +264,6 @@ export const useAppSessionStore = defineStore('appSession', () => {
   return {
     hydrated,
     currentMainView,
-    taskPaneView,
-    taskListView,
     selectedTaskView,
     taskDrafts,
     taskDueDrafts,
@@ -343,10 +271,7 @@ export const useAppSessionStore = defineStore('appSession', () => {
     subTaskDrafts,
     hydrate,
     setCurrentMainView,
-    setTaskPaneView,
-    setTaskListView,
     setSelectedTaskView,
-    syncSelectedTaskViewCategoryId,
     getTaskDraft,
     setTaskDraft,
     clearTaskDraft,

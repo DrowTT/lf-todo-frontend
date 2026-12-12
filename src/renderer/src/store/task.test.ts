@@ -22,7 +22,7 @@ describe('task store 自动化主链', () => {
       categoryId: 1,
       due_at: null,
       due_precision: null,
-      priority: 'medium'
+      priority: 'low'
     })
     expect(store.tasks.map((task) => task.id)).toEqual([2, 1])
     expect(store.pendingCounts[1]).toBe(2)
@@ -43,23 +43,6 @@ describe('task store 自动化主链', () => {
     expect(store.tasks[0].content).toBe('原内容')
   })
 
-  it('全部系统视图查询走 getAllTasks 并不改写分类未完成计数', async () => {
-    const allTasks = [createTask({ id: 1, category_id: 1 }), createTask({ id: 2, category_id: 2 })]
-    const taskRepository = createTaskRepository({
-      getAllTasks: vi.fn().mockResolvedValue(allTasks)
-    })
-    installTestRuntime({ taskRepository })
-
-    const store = useTaskStore()
-    store.pendingCounts = { 1: 5 }
-
-    await store.fetchAllTasks()
-
-    expect(taskRepository.getAllTasks).toHaveBeenCalledOnce()
-    expect(store.tasks).toEqual(allTasks)
-    expect(store.pendingCounts).toEqual({ 1: 5 })
-  })
-
   it('归档单个任务后从当前列表移除并返回恢复快照', async () => {
     const taskRepository = createTaskRepository({
       archiveTask: vi.fn().mockResolvedValue(undefined)
@@ -76,9 +59,9 @@ describe('task store 自动化主链', () => {
     expect(store.tasks.map((task) => task.id)).toEqual([2])
   })
 
-  it('系统视图批量归档时只提交当前列表中的已完成根任务', async () => {
+  it('分类批量归档时只移除当前分类中的已完成根任务', async () => {
     const taskRepository = createTaskRepository({
-      archiveCompletedTaskIds: vi.fn().mockResolvedValue(2)
+      archiveCompletedTasks: vi.fn().mockResolvedValue(2)
     })
     installTestRuntime({ taskRepository })
 
@@ -90,11 +73,10 @@ describe('task store 自动化主链', () => {
       createTask({ id: 4, is_completed: false, parent_id: null })
     ]
 
-    const result = await store.archiveAllCompletedTasks()
+    const result = await store.archiveCompletedTasks(1)
 
-    expect(result).toEqual({ taskIds: [1, 2] })
-    expect(taskRepository.archiveCompletedTaskIds).toHaveBeenCalledWith([1, 2])
-    expect(taskRepository.archiveAllCompletedTasks).not.toHaveBeenCalled()
+    expect(result).toEqual({ categoryId: 1, taskIds: [1, 2] })
+    expect(taskRepository.archiveCompletedTasks).toHaveBeenCalledWith(1)
     expect(store.tasks.map((task) => task.id)).toEqual([3, 4])
   })
 })

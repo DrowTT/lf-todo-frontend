@@ -10,29 +10,14 @@ import { useSubTaskStore } from '../../store/subtask'
 import { useTaskStore } from '../../store/task'
 import { useUndoStore } from '../../store/undo'
 import {
-  ALL_TASKS_VIEW_KEY,
+  ARCHIVE_TASK_VIEW,
   createCategoryTaskView,
-  getTaskViewCreateCategoryId,
   getTaskViewLabel,
-  getTaskViewScopeKey,
-  isAllTasksTaskView,
   isArchiveTaskView,
-  isResolvedCategoryTaskView
+  type TaskView
 } from '../../utils/taskNavigation'
-import type { TaskView } from '../../utils/taskNavigation'
-import type { SystemTaskViewKey } from '../../utils/taskNavigation'
-import { filterTasksForSystemView } from '../../utils/systemTaskViews'
 
 const UNDO_LABEL = '撤销'
-
-type ActiveTaskTarget =
-  | {
-      taskListView: 'all'
-    }
-  | {
-      taskListView: 'category'
-      categoryId: number
-    }
 
 export function useAppFacade() {
   const appSessionStore = useAppSessionStore()
@@ -44,43 +29,24 @@ export function useAppFacade() {
   const undoStore = useUndoStore()
   let latestTaskRequestId = 0
 
-  const { currentMainView, taskPaneView, taskListView, selectedTaskView } =
-    storeToRefs(appSessionStore)
-  const { categories, currentCategoryId } = storeToRefs(categoryStore)
+  const { currentMainView, selectedTaskView } = storeToRefs(appSessionStore)
+  const { categories, customCategories } = storeToRefs(categoryStore)
   const { tasks, isLoading, pendingCounts } = storeToRefs(taskStore)
   const { groups: archivedTaskGroups, isLoading: isArchiveLoading } = storeToRefs(archiveStore)
   const { subTasksMap, expandedTaskIds } = storeToRefs(subTaskStore)
 
-  const inboxCategory = computed(
-    () => categories.value.find((category) => category.is_system) ?? null
+  const currentCategory = computed(() =>
+    selectedTaskView.value.kind === 'category'
+      ? categoryStore.findCustomCategory(selectedTaskView.value.categoryId)
+      : null
   )
-  const inboxCategoryId = computed(() => inboxCategory.value?.id ?? null)
-  const activeTaskCategoryId = computed(() =>
-    selectedTaskView.value.kind === 'category' ? selectedTaskView.value.categoryId : null
-  )
-  const currentCategory = computed(
-    () => categories.value.find((category) => category.id === activeTaskCategoryId.value) ?? null
-  )
+  const activeTaskCategoryId = computed(() => currentCategory.value?.id ?? null)
   const isArchiveTaskViewActive = computed(
     () => currentMainView.value === 'tasks' && isArchiveTaskView(selectedTaskView.value)
   )
-  const isAllTasksView = computed(
-    () => currentMainView.value === 'tasks' && isAllTasksTaskView(selectedTaskView.value)
-  )
-  const isSystemTaskViewActive = computed(
-    () => currentMainView.value === 'tasks' && selectedTaskView.value.kind === 'system'
-  )
-  const currentTaskScopeKey = computed(() => getTaskViewScopeKey(selectedTaskView.value))
-  const currentTaskCreateCategoryId = computed(() =>
-    getTaskViewCreateCategoryId(selectedTaskView.value, inboxCategoryId.value)
-  )
+  const currentTaskScopeKey = activeTaskCategoryId
   const currentTaskViewLabel = computed(() =>
-    getTaskViewLabel(selectedTaskView.value, {
-      category: currentCategory.value
-    })
-  )
-  const allPendingCount = computed(() =>
-    categories.value.reduce((sum, category) => sum + (pendingCounts.value[category.id] ?? 0), 0)
+    getTaskViewLabel(selectedTaskView.value, currentCategory.value)
   )
 
   function registerUndo(text: string, undo: () => Promise<boolean>) {
@@ -91,8 +57,8 @@ export function useAppFacade() {
     })
   }
 
-  function isCurrentActiveTaskView(view: TaskView = appSessionStore.selectedTaskView): boolean {
-    return !isArchiveTaskView(view)
+  function isCurrentActiveTaskView(): boolean {
+    return activeTaskCategoryId.value !== null
   }
 
   function selectTaskView(view: TaskView) {
@@ -101,44 +67,18 @@ export function useAppFacade() {
   }
 
   function reconcileCategoryTaskViewAfterCategoryLoad() {
-    const view = appSessionStore.selectedTaskView
-    if (view.kind !== 'category') {
+    const view = selectedTaskView.value
+    if (isArchiveTaskView(view)) {
       return
     }
 
-    const selectedCategoryId = view.categoryId
-    const selectedCategoryExists =
-      selectedCategoryId !== null &&
-      categories.value.some((category) => category.id === selectedCategoryId)
-
-    if (selectedCategoryExists) {
-      if (categoryStore.currentCategoryId !== selectedCategoryId) {
-        categoryStore.selectCategory(selectedCategoryId)
-      }
-      appSessionStore.syncSelectedTaskViewCategoryId(selectedCategoryId)
-      return
+    const categoryId = currentCategory.value?.id ?? categoryStore.preferredCategoryId
+    if (categoryId !== view.categoryId) {
+      appSessionStore.setSelectedTaskView(createCategoryTaskView(categoryId))
     }
 
-    appSessionStore.syncSelectedTaskViewCategoryId(categoryStore.currentCategoryId)
-  }
-
-  function getActiveTaskTarget(): ActiveTaskTarget | null {
-    const view = appSessionStore.selectedTaskView
-    if (!isCurrentActiveTaskView(view)) {
-      return null
-    }
-
-    if (view.kind === 'system') {
-      return { taskListView: 'all' }
-    }
-
-    if (!isResolvedCategoryTaskView(view)) {
-      return null
-    }
-
-    return {
-      taskListView: 'category',
-      categoryId: view.categoryId
+    if (currentCategory.value) {
+      categoryStore.rememberCustomCategory(currentCategory.value)
     }
   }
 
@@ -152,13 +92,8 @@ export function useAppFacade() {
       return
     }
 
-    if (view.kind === 'system') {
-      await fetchSystemTaskView(view.view)
-      return
-    }
-
-    const categoryId = view.categoryId
-    if (!categoryId) {
+    const categoryId = activeTaskCategoryId.value
+    if (categoryId === null) {
       taskStore.clearTasks()
       subTaskStore.reset()
       return
@@ -167,23 +102,11 @@ export function useAppFacade() {
     await fetchTasks(categoryId)
   }
 
-  async function ensureTaskTargetReady(target: ActiveTaskTarget) {
-    if (target.taskListView === 'all') {
-      if (currentMainView.value === 'tasks' && isAllTasksTaskView(selectedTaskView.value)) {
-        return
-      }
-
-      await selectAllTasksView()
-      return
+  async function ensureTaskTargetReady(categoryId: number) {
+    if (currentMainView.value !== 'tasks' || activeTaskCategoryId.value !== categoryId) {
+      return await selectCategory(categoryId)
     }
-
-    if (
-      currentMainView.value !== 'tasks' ||
-      !isResolvedCategoryTaskView(selectedTaskView.value) ||
-      selectedTaskView.value.categoryId !== target.categoryId
-    ) {
-      await selectCategory(target.categoryId)
-    }
+    return true
   }
 
   async function fetchCategories() {
@@ -191,40 +114,14 @@ export function useAppFacade() {
     await taskStore.initPendingCounts()
     reconcileCategoryTaskViewAfterCategoryLoad()
 
-    if (appSessionStore.currentMainView !== 'tasks') {
-      return
+    if (currentMainView.value === 'tasks') {
+      await fetchCurrentTaskPane()
     }
-
-    const view = appSessionStore.selectedTaskView
-
-    if (isArchiveTaskView(view)) {
-      taskStore.clearTasks()
-      subTaskStore.reset()
-      await archiveStore.fetchGroups()
-      return
-    }
-
-    if (view.kind === 'system') {
-      await fetchSystemTaskView(view.view)
-      return
-    }
-
-    if (isResolvedCategoryTaskView(view)) {
-      await fetchTasks(view.categoryId)
-      return
-    }
-
-    taskStore.clearTasks()
-    subTaskStore.reset()
   }
 
   async function addCategory(name: string) {
-    await categoryStore.addCategory(name)
-    selectTaskView(createCategoryTaskView(categoryStore.currentCategoryId))
-
-    if (categoryStore.currentCategoryId) {
-      await fetchTasks(categoryStore.currentCategoryId)
-    }
+    const category = await categoryStore.addCategory(name)
+    await selectCategory(category.id)
   }
 
   async function deleteCategory(id: number) {
@@ -233,25 +130,7 @@ export function useAppFacade() {
     await taskStore.initPendingCounts()
     reconcileCategoryTaskViewAfterCategoryLoad()
 
-    const view = appSessionStore.selectedTaskView
-
-    if (isArchiveTaskView(view)) {
-      await archiveStore.fetchGroups()
-      return
-    }
-
-    if (view.kind === 'system') {
-      await fetchSystemTaskView(view.view)
-      return
-    }
-
-    if (isResolvedCategoryTaskView(view)) {
-      await fetchTasks(view.categoryId)
-      return
-    }
-
-    taskStore.clearTasks()
-    subTaskStore.reset()
+    await fetchCurrentTaskPane()
   }
 
   async function updateCategory(id: number, name: string) {
@@ -265,102 +144,45 @@ export function useAppFacade() {
     return await categoryStore.reorderCategories(previousOrderedIds)
   }
 
-  async function selectCategory(id: number) {
-    categoryStore.selectCategory(id)
-    selectTaskView(createCategoryTaskView(id))
+  async function selectCategory(categoryId: number | null) {
+    const category = categoryStore.findCustomCategory(categoryId)
+    if (categoryId !== null && !category) return false
+
+    if (category) {
+      categoryStore.rememberCustomCategory(category)
+    }
+    selectTaskView(createCategoryTaskView(categoryId))
     archiveStore.clearSelection()
     subTaskStore.reset()
-    await fetchTasks(id)
+    await fetchCurrentTaskPane()
+    return true
   }
 
-  async function selectAllTasksView() {
-    if (
-      appSessionStore.currentMainView === 'tasks' &&
-      isAllTasksTaskView(appSessionStore.selectedTaskView)
-    ) {
+  async function toggleArchivePane() {
+    if (isArchiveTaskViewActive.value) {
+      await selectCategory(categoryStore.preferredCategoryId)
       return
     }
 
-    selectTaskView({ kind: 'system', view: 'all' })
+    selectTaskView(ARCHIVE_TASK_VIEW)
     archiveStore.clearSelection()
-    subTaskStore.reset()
-    await fetchAllTasks()
+    await fetchCurrentTaskPane()
   }
 
-  async function selectArchivePane() {
-    if (
-      appSessionStore.currentMainView === 'tasks' &&
-      isArchiveTaskView(appSessionStore.selectedTaskView)
-    ) {
-      return
-    }
-
-    selectTaskView({ kind: 'history', view: 'archive' })
-    taskStore.clearTasks()
-    subTaskStore.reset()
-    archiveStore.clearSelection()
-    await archiveStore.fetchGroups()
-  }
-
-  async function fetchTasks(categoryId = categoryStore.currentCategoryId) {
-    if (!categoryId) {
-      taskStore.clearTasks()
-      subTaskStore.reset()
-      return
-    }
-
+  async function fetchTasks(categoryId: number) {
     const requestId = ++latestTaskRequestId
     await taskStore.fetchTasks(categoryId)
 
     if (
       requestId !== latestTaskRequestId ||
-      appSessionStore.currentMainView !== 'tasks' ||
-      !isResolvedCategoryTaskView(appSessionStore.selectedTaskView) ||
-      appSessionStore.selectedTaskView.categoryId !== categoryId
+      currentMainView.value !== 'tasks' ||
+      activeTaskCategoryId.value !== categoryId
     ) {
       return
     }
 
     subTaskStore.loadExpandedForScope(categoryId)
     await subTaskStore.fetchExpandedSubTasks(subTaskStore.expandedTaskIds)
-  }
-
-  async function fetchAllTasks() {
-    await fetchSystemTaskView('all')
-  }
-
-  async function fetchSystemTaskView(view: SystemTaskViewKey) {
-    const requestId = ++latestTaskRequestId
-    await taskStore.fetchAllTasks()
-
-    if (
-      requestId !== latestTaskRequestId ||
-      appSessionStore.currentMainView !== 'tasks' ||
-      appSessionStore.selectedTaskView.kind !== 'system' ||
-      appSessionStore.selectedTaskView.view !== view
-    ) {
-      return
-    }
-
-    taskStore.tasks = filterTasksForSystemView(taskStore.tasks, view)
-
-    subTaskStore.loadExpandedForScope(view === 'all' ? ALL_TASKS_VIEW_KEY : view)
-    await subTaskStore.fetchExpandedSubTasks(subTaskStore.expandedTaskIds)
-  }
-
-  async function selectSystemTaskView(view: SystemTaskViewKey) {
-    if (
-      appSessionStore.currentMainView === 'tasks' &&
-      appSessionStore.selectedTaskView.kind === 'system' &&
-      appSessionStore.selectedTaskView.view === view
-    ) {
-      return
-    }
-
-    selectTaskView({ kind: 'system', view })
-    archiveStore.clearSelection()
-    subTaskStore.reset()
-    await fetchSystemTaskView(view)
   }
 
   async function addTask(
@@ -370,8 +192,8 @@ export function useAppFacade() {
       priority?: TaskPriority
     }
   ) {
-    const categoryId = currentTaskCreateCategoryId.value
-    if (!categoryId || !isCurrentActiveTaskView()) return false
+    const categoryId = activeTaskCategoryId.value
+    if (categoryId === null) return false
 
     return await taskStore.addTask(
       content,
@@ -388,21 +210,18 @@ export function useAppFacade() {
   }
 
   async function deleteTask(id: number) {
-    const activeTarget = getActiveTaskTarget()
-    const scopeKey = currentTaskScopeKey.value
-    if (!activeTarget || scopeKey === null) return false
+    const categoryId = activeTaskCategoryId.value
+    if (categoryId === null) return false
 
     const deleted = await taskStore.deleteTask(id)
     if (!deleted) return false
 
-    subTaskStore.removeTask(id, scopeKey)
-    const persistReorder = activeTarget.taskListView !== 'all'
+    subTaskStore.removeTask(id, categoryId)
 
     registerUndo('任务已删除', async () => {
-      await ensureTaskTargetReady(activeTarget)
+      if (!(await ensureTaskTargetReady(categoryId))) return false
       await taskStore.restoreDeletedTask(deleted, {
-        persistReorder,
-        viewScopeKey: scopeKey
+        viewScopeKey: categoryId
       })
       return true
     })
@@ -416,43 +235,23 @@ export function useAppFacade() {
   }
 
   async function archiveCompletedTasks() {
-    const activeTarget = getActiveTaskTarget()
-    const scopeKey = currentTaskScopeKey.value
-    if (!activeTarget || scopeKey === null) {
+    const categoryId = activeTaskCategoryId.value
+    if (categoryId === null) {
       return undefined
     }
 
-    if (activeTarget.taskListView === 'all') {
-      const archived = await taskStore.archiveAllCompletedTasks()
-      if (!archived) {
-        return undefined
-      }
-
-      subTaskStore.removeCompletedTasks(archived.taskIds, scopeKey)
-
-      registerUndo(`已归档 ${archived.taskIds.length} 个已完成任务`, async () => {
-        await archiveStore.restoreTasks(archived.taskIds)
-        await categoryStore.fetchCategories()
-        await taskStore.initPendingCounts()
-        await ensureTaskTargetReady(activeTarget)
-        return true
-      })
-
-      return archived
-    }
-
-    const archived = await taskStore.archiveCompletedTasks(activeTarget.categoryId)
+    const archived = await taskStore.archiveCompletedTasks(categoryId)
     if (!archived) {
       return undefined
     }
 
-    subTaskStore.removeCompletedTasks(archived.taskIds, scopeKey)
+    subTaskStore.removeCompletedTasks(archived.taskIds, categoryId)
 
     registerUndo(`已归档 ${archived.taskIds.length} 个已完成任务`, async () => {
       await archiveStore.restoreTasks(archived.taskIds)
       await categoryStore.fetchCategories()
       await taskStore.initPendingCounts()
-      await ensureTaskTargetReady(activeTarget)
+      await ensureTaskTargetReady(categoryId)
       return true
     })
 
@@ -460,9 +259,8 @@ export function useAppFacade() {
   }
 
   async function archiveTask(id: number) {
-    const activeTarget = getActiveTaskTarget()
-    const scopeKey = currentTaskScopeKey.value
-    if (!activeTarget || scopeKey === null) {
+    const categoryId = activeTaskCategoryId.value
+    if (categoryId === null) {
       return undefined
     }
 
@@ -471,13 +269,13 @@ export function useAppFacade() {
       return undefined
     }
 
-    subTaskStore.removeTask(id, scopeKey)
+    subTaskStore.removeTask(id, categoryId)
 
     registerUndo('任务已归档', async () => {
       await archiveStore.restoreTasks([id])
       await categoryStore.fetchCategories()
       await taskStore.initPendingCounts()
-      await ensureTaskTargetReady(activeTarget)
+      await ensureTaskTargetReady(categoryId)
       return true
     })
 
@@ -502,35 +300,21 @@ export function useAppFacade() {
   }
 
   async function revealTask(taskId: number, categoryId: number) {
+    if (!categoryStore.findCustomCategory(categoryId)) return
+
     globalSearchStore.markTaskForReveal(taskId)
 
-    if (
-      appSessionStore.currentMainView === 'tasks' &&
-      appSessionStore.selectedTaskView.kind === 'system'
-    ) {
-      return
-    }
-
-    if (
-      appSessionStore.currentMainView !== 'tasks' ||
-      !isResolvedCategoryTaskView(appSessionStore.selectedTaskView) ||
-      appSessionStore.selectedTaskView.categoryId !== categoryId
-    ) {
-      await selectCategory(categoryId)
-    }
+    await ensureTaskTargetReady(categoryId)
   }
 
   async function reorderTasks(previousOrderedIds: number[]) {
-    const activeTarget = getActiveTaskTarget()
-    if (!activeTarget || !isCurrentActiveTaskView()) return false
+    if (activeTaskCategoryId.value === null) return false
 
-    return await taskStore.reorderTasks(previousOrderedIds, {
-      persist: activeTarget.taskListView !== 'all'
-    })
+    return await taskStore.reorderTasks(previousOrderedIds)
   }
 
   async function moveTaskToCategory(id: number, targetCategoryId: number) {
-    if (!isCurrentActiveTaskView()) {
+    if (!isCurrentActiveTaskView() || !categoryStore.findCustomCategory(targetCategoryId)) {
       return false
     }
 
@@ -558,14 +342,14 @@ export function useAppFacade() {
   }
 
   async function deleteSubTask(id: number, parentId: number) {
-    const activeTarget = getActiveTaskTarget()
-    if (!activeTarget || !isCurrentActiveTaskView()) return false
+    const categoryId = activeTaskCategoryId.value
+    if (categoryId === null) return false
 
     const deleted = await subTaskStore.deleteSubTask(id, parentId)
     if (!deleted) return false
 
     registerUndo('子任务已删除', async () => {
-      await ensureTaskTargetReady(activeTarget)
+      if (!(await ensureTaskTargetReady(categoryId))) return false
       await subTaskStore.restoreDeletedSubTask(deleted)
       return true
     })
@@ -586,22 +370,14 @@ export function useAppFacade() {
     subTaskStore,
     undoStore,
     currentMainView,
-    taskPaneView,
-    taskListView,
     selectedTaskView,
     categories,
-    currentCategoryId,
+    customCategories,
     activeTaskCategoryId,
     currentCategory,
-    inboxCategory,
-    inboxCategoryId,
     isArchiveTaskViewActive,
-    isAllTasksView,
-    isSystemTaskViewActive,
     currentTaskScopeKey,
-    currentTaskCreateCategoryId,
     currentTaskViewLabel,
-    allPendingCount,
     tasks,
     archivedTaskGroups,
     isLoading,
@@ -616,11 +392,7 @@ export function useAppFacade() {
     updateCategory,
     reorderCategories,
     selectCategory,
-    selectSystemTaskView,
-    selectAllTasksView,
-    selectArchivePane,
-    fetchTasks,
-    fetchAllTasks,
+    toggleArchivePane,
     addTask,
     toggleTask,
     deleteTask,

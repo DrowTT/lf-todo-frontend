@@ -41,15 +41,16 @@ export function useContextMenu<T = number>() {
 
     const viewportWidth = window.innerWidth
     const viewportHeight = window.innerHeight
+    const topSafeInset = navigator.platform.toLowerCase().includes('mac') ? 38 : VIEWPORT_PADDING
     const rect = element.getBoundingClientRect()
 
     const availableLeft = Math.max(0, anchorX.value - VIEWPORT_PADDING)
     const availableRight = Math.max(0, viewportWidth - anchorX.value - VIEWPORT_PADDING)
-    const availableAbove = Math.max(0, anchorY.value - VIEWPORT_PADDING)
+    const availableAbove = Math.max(0, anchorY.value - topSafeInset)
     const availableBelow = Math.max(0, viewportHeight - anchorY.value - VIEWPORT_PADDING)
 
     const viewportMaxWidth = Math.max(0, viewportWidth - VIEWPORT_PADDING * 2)
-    const viewportMaxHeight = Math.max(0, viewportHeight - VIEWPORT_PADDING * 2)
+    const viewportMaxHeight = Math.max(0, viewportHeight - topSafeInset - VIEWPORT_PADDING)
 
     let nextX = anchorX.value
     let nextY = anchorY.value
@@ -83,12 +84,12 @@ export function useContextMenu<T = number>() {
     }
 
     if (rect.height > viewportMaxHeight) {
-      nextY = VIEWPORT_PADDING
+      nextY = topSafeInset
       nextMaxHeight = viewportMaxHeight
     } else {
       nextY = Math.min(
-        Math.max(VIEWPORT_PADDING, nextY),
-        Math.max(VIEWPORT_PADDING, viewportHeight - rect.height - VIEWPORT_PADDING)
+        Math.max(topSafeInset, nextY),
+        Math.max(topSafeInset, viewportHeight - rect.height - VIEWPORT_PADDING)
       )
     }
 

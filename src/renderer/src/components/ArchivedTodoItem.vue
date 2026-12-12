@@ -1,9 +1,8 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { ArchivedTaskGroup } from '../../../shared/types/models'
-import { usePomodoroStore } from '../store/pomodoro'
 import { buildSearchHighlightParts } from '../utils/searchHighlight'
-import { Check, FolderOpen, RotateCcw, Timer } from 'lucide-vue-next'
+import { Check, FolderOpen, RotateCcw } from 'lucide-vue-next'
 
 const props = defineProps<{
   group: ArchivedTaskGroup
@@ -17,9 +16,6 @@ const emit = defineEmits<{
   (event: 'restore'): void
 }>()
 
-const pomodoroStore = usePomodoroStore()
-
-const pomodoroCount = computed(() => pomodoroStore.getTaskPomodoroCount(props.group.task.id))
 const contentHighlightParts = computed(() =>
   buildSearchHighlightParts(props.group.task.content, props.highlightQuery ?? '')
 )
@@ -71,16 +67,13 @@ function handleSelectionChange(event: Event) {
         </div>
 
         <div class="archive-card__meta">
-          <span class="archive-card__chip archive-card__chip--category">
-            <FolderOpen :size="12" />
+          <span class="archive-card__category">
+            <FolderOpen :size="11" />
             {{ group.task.archived_category_name ?? '未知分类' }}
           </span>
-          <span class="archive-card__chip archive-card__chip--muted">
-            创建于 {{ formatDateTime(group.task.created_at) }}
-          </span>
-          <span v-if="pomodoroCount > 0" class="archive-card__chip archive-card__chip--pomodoro">
-            <Timer :size="12" />
-            {{ pomodoroCount }} 个番茄
+          <span class="archive-card__dot" aria-hidden="true">·</span>
+          <span class="archive-card__time">
+            {{ formatDateTime(group.task.created_at) }}
           </span>
         </div>
       </div>
@@ -116,19 +109,19 @@ function handleSelectionChange(event: Event) {
 .archive-card {
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 12px 14px;
+  gap: 8px;
+  padding: 10px 8px;
   background: transparent;
   border: 1px solid transparent;
   border-bottom-color: rgba(24, 24, 27, 0.055);
-  border-radius: 10px;
+  border-radius: 9px;
   transition:
     background-color 0.15s ease,
     border-color 0.15s ease,
     box-shadow 0.15s ease;
 
   &:hover {
-    background: #f7f7f9;
+    background: #f6f7f9;
     border-bottom-color: transparent;
   }
 
@@ -146,7 +139,7 @@ function handleSelectionChange(event: Event) {
   &__header {
     display: flex;
     align-items: flex-start;
-    gap: 14px;
+    gap: 10px;
   }
 
   &__check {
@@ -215,9 +208,9 @@ function handleSelectionChange(event: Event) {
   }
 
   &__title {
-    font-size: $font-lg;
-    font-weight: 600;
-    line-height: 1.65;
+    font-size: 13.5px;
+    font-weight: 500;
+    line-height: 1.5;
     color: $text-primary;
     word-break: break-word;
   }
@@ -225,56 +218,58 @@ function handleSelectionChange(event: Event) {
   &__meta {
     display: flex;
     flex-wrap: wrap;
-    gap: 8px;
-    margin-top: 10px;
+    align-items: center;
+    gap: 5px;
+    margin-top: 5px;
+    font-size: 11px;
+    line-height: 1.3;
   }
 
-  &__chip {
+  &__category {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
-    padding: 3px 9px;
-    border-radius: 999px;
-    background: $bg-subtle;
+    gap: 3px;
+    padding: 1px 6px;
+    border-radius: 5px;
+    background: rgba(24, 24, 27, 0.06);
     color: $text-secondary;
-    font-size: $font-xs;
-    line-height: 1.3;
+    font-weight: 500;
+    white-space: nowrap;
+  }
 
-    &--category {
-      color: $text-primary;
-      background: rgba(24, 24, 27, 0.07);
-      font-weight: 500;
-    }
+  &__dot {
+    color: $border-light;
+    user-select: none;
+  }
 
-    &--muted {
-      background: $bg-subtle;
-      color: $text-muted;
-    }
-
-    &--pomodoro {
-      color: $pomodoro-color;
-      background: rgba($pomodoro-color, 0.09);
-    }
+  &__time {
+    color: $text-muted;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
   }
 
   &__restore {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
+    gap: 4px;
     flex-shrink: 0;
-    padding: 5px 0;
+    padding: 3px 6px;
     border: none;
+    border-radius: 6px;
     background: transparent;
-    color: $text-secondary;
-    font-size: $font-xs;
-    font-weight: 600;
+    color: $text-muted;
+    font-size: 11px;
+    font-weight: 500;
+    white-space: nowrap;
     cursor: pointer;
     transition:
+      background-color 0.15s ease,
       color 0.15s ease,
       opacity 0.15s ease;
 
     &:hover:not(:disabled) {
-      color: $accent-color;
+      background: rgba(24, 24, 27, 0.06);
+      color: $text-primary;
     }
 
     &:disabled {
@@ -287,8 +282,8 @@ function handleSelectionChange(event: Event) {
     display: flex;
     flex-direction: column;
     gap: 5px;
-    margin-left: 32px;
-    padding: 8px 0 2px;
+    margin-left: 28px;
+    padding: 6px 0 2px;
     border-top: 1px solid $border-subtle;
   }
 

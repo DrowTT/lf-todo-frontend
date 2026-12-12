@@ -1,10 +1,11 @@
 import { computed, ref, shallowRef } from 'vue'
+import { SYSTEM_CATEGORY_NAME } from '../../../shared/constants/category'
 import type { Category, QuickAddSubmitResult } from '../../../shared/types/models'
 import { writeStoredNumber } from '../utils/localStorage'
 import { normalizeCategoryName, parseLeadingCategoryDraft } from '../utils/quickAdd'
-import { getCategoryDisplayName } from '../utils/taskNavigation'
 
 const QUICK_ADD_CATEGORY_STORAGE_KEY = 'lf-todo:quick-add-category-id'
+export const QUICK_ADD_NO_CATEGORY_HINT = '请先新建分类，或输入「#分类名 待办」创建'
 
 interface SelectedCategoryState {
   id: number | null
@@ -13,53 +14,20 @@ interface SelectedCategoryState {
 }
 
 interface CategoryResolution {
-  kind: 'empty' | 'existing' | 'create' | 'ambiguous'
+  kind: 'empty' | 'existing' | 'create' | 'ambiguous' | 'unavailable'
   category?: Category
   name?: string
   matches: Category[]
-}
-
-function getCategoryLabel(category: Pick<Category, 'name' | 'is_system'>): string {
-  return getCategoryDisplayName(category) || category.name
-}
-
-function getCategoryLookupNames(category: Category): string[] {
-  const lookupNames = [category.name, getCategoryLabel(category)]
-
-  return [...new Set(lookupNames.map((name) => normalizeCategoryName(name)).filter(Boolean))]
-}
-
-function getBestLookupName(category: Category, normalizedQuery: string): string {
-  return (
-    getCategoryLookupNames(category)
-      .filter((lookupName) => lookupName.includes(normalizedQuery))
-      .sort((left, right) => {
-        const leftStartsWith = left.startsWith(normalizedQuery)
-        const rightStartsWith = right.startsWith(normalizedQuery)
-
-        if (leftStartsWith !== rightStartsWith) {
-          return leftStartsWith ? -1 : 1
-        }
-
-        if (left.length !== right.length) {
-          return left.length - right.length
-        }
-
-        return left.localeCompare(right)
-      })[0] ?? ''
-  )
 }
 
 function rankCategories(categories: Category[], query: string): Category[] {
   const normalizedQuery = normalizeCategoryName(query)
 
   return categories
-    .filter((category) =>
-      getCategoryLookupNames(category).some((lookupName) => lookupName.includes(normalizedQuery))
-    )
+    .filter((category) => normalizeCategoryName(category.name).includes(normalizedQuery))
     .sort((left, right) => {
-      const leftName = getBestLookupName(left, normalizedQuery)
-      const rightName = getBestLookupName(right, normalizedQuery)
+      const leftName = normalizeCategoryName(left.name)
+      const rightName = normalizeCategoryName(right.name)
       const leftStartsWith = leftName.startsWith(normalizedQuery)
       const rightStartsWith = rightName.startsWith(normalizedQuery)
 
@@ -77,7 +45,10 @@ function rankCategories(categories: Category[], query: string): Category[] {
 
 export function useQuickAddComposer() {
   const draft = shallowRef('')
-  const categories = ref<Category[]>([])
+  const loadedCategories = ref<Category[]>([])
+  const categories = computed(() =>
+    loadedCategories.value.filter((category) => !category.is_system)
+  )
   const selectedCategory = ref<SelectedCategoryState | null>(null)
   const isLoading = shallowRef(false)
   const isSubmitting = shallowRef(false)
@@ -88,12 +59,8 @@ export function useQuickAddComposer() {
   )
   const categoryQuery = computed(() => leadingCategoryDraft.value?.query ?? '')
   const taskContent = computed(() => draft.value.trim())
-  const defaultCategory = computed(
-    () => categories.value.find((category) => category.is_system) ?? null
-  )
-  const defaultCategoryLabel = computed(() =>
-    defaultCategory.value ? getCategoryLabel(defaultCategory.value) : ''
-  )
+  const defaultCategory = computed(() => categories.value[0] ?? null)
+  const defaultCategoryLabel = computed(() => defaultCategory.value?.name ?? '')
 
   const resolution = computed<CategoryResolution>(() => {
     const query = categoryQuery.value.trim()
@@ -102,8 +69,8 @@ export function useQuickAddComposer() {
     }
 
     const normalizedQuery = normalizeCategoryName(query)
-    const exactCategory = categories.value.find((category) =>
-      getCategoryLookupNames(category).some((lookupName) => lookupName === normalizedQuery)
+    const exactCategory = categories.value.find(
+      (category) => normalizeCategoryName(category.name) === normalizedQuery
     )
 
     if (exactCategory) {
@@ -112,6 +79,15 @@ export function useQuickAddComposer() {
         category: exactCategory,
         matches: [exactCategory]
       }
+    }
+
+    if (
+      normalizedQuery === normalizeCategoryName(SYSTEM_CATEGORY_NAME) ||
+      loadedCategories.value.some(
+        (category) => category.is_system && normalizeCategoryName(category.name) === normalizedQuery
+      )
+    ) {
+      return { kind: 'unavailable', matches: [] }
     }
 
     const matches = rankCategories(categories.value, query)
@@ -154,7 +130,7 @@ export function useQuickAddComposer() {
     errorMessage.value = ''
 
     try {
-      categories.value = await window.api.db.getCategories()
+      loadedCategories.value = await window.api.db.getCategories()
     } catch (error) {
       console.error('[quick-add] load categories failed', error)
       errorMessage.value = '分类加载失败，请稍后重试。'
@@ -202,21 +178,21 @@ export function useQuickAddComposer() {
     if (resolution.value.kind === 'ambiguous') {
       const matchNames = resolution.value.matches
         .slice(0, 3)
-        .map((category) => getCategoryLabel(category))
+        .map((category) => category.name)
         .join('、')
       errorMessage.value = `匹配到多个分类：${matchNames}，请继续输入更完整的分类名。`
       return false
     }
 
-    if (resolution.value.kind === 'empty') {
-      errorMessage.value = '先输入 #分类名，再按空格确认分类。'
+    if (resolution.value.kind === 'unavailable') {
+      errorMessage.value = '请输入自定义分类名。'
       return false
     }
 
     if (resolution.value.kind === 'existing' && resolution.value.category) {
       selectedCategory.value = {
         id: resolution.value.category.id,
-        name: getCategoryLabel(resolution.value.category),
+        name: resolution.value.category.name,
         isNew: false
       }
       draft.value = parsedDraft?.remainder ?? ''
@@ -239,6 +215,8 @@ export function useQuickAddComposer() {
   }
 
   async function submit(): Promise<QuickAddSubmitResult | null> {
+    if (isLoading.value || isSubmitting.value) return null
+
     if (!selectedCategory.value && leadingCategoryDraft.value?.hasSeparator) {
       const confirmed = confirmCategoryPrefix()
       if (!confirmed) {
@@ -263,7 +241,9 @@ export function useQuickAddComposer() {
         : null)
 
     if (!resolvedCategory) {
-      errorMessage.value = '先输入 #分类名，并按空格确认分类。'
+      errorMessage.value = categoryQuery.value
+        ? '先输入 #分类名，并按空格确认分类。'
+        : QUICK_ADD_NO_CATEGORY_HINT
       return null
     }
 
@@ -284,7 +264,7 @@ export function useQuickAddComposer() {
 
       selectedCategory.value = {
         id: result.category.id,
-        name: getCategoryLabel(result.category),
+        name: result.category.name,
         isNew: false
       }
       writeStoredNumber(QUICK_ADD_CATEGORY_STORAGE_KEY, result.category.id)

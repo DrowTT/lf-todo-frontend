@@ -369,7 +369,7 @@ export function useHotkeys() {
     const num = parseInt(event.key, 10)
     if (Number.isNaN(num) || num < 1 || num > 9) return false
 
-    const categories = app.categories.value
+    const categories = app.customCategories.value
     const index = num - 1
     if (index >= categories.length) return false
 

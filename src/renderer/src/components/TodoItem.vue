@@ -7,9 +7,7 @@ import { useAppRuntime } from '../app/runtime'
 import { useHoverTarget } from '../composables/useHoverTarget'
 import { useInlineEdit } from '../composables/useInlineEdit'
 import { useAutoHeight } from '../composables/useAutoHeight'
-import { useAppSessionStore } from '../store/appSession'
 import { useGlobalSearchStore } from '../store/globalSearch'
-import { usePomodoroStore } from '../store/pomodoro'
 import { useSubTaskStore } from '../store/subtask'
 import { useTaskStore } from '../store/task'
 import { buildSearchHighlightParts } from '../utils/searchHighlight'
@@ -23,9 +21,8 @@ import {
   Check,
   ChevronRight,
   FileText,
+  Flag,
   GripVertical,
-  Play,
-  Timer,
   Trash2
 } from 'lucide-vue-next'
 import {
@@ -38,9 +35,7 @@ const app = useAppFacade()
 const runtime = useAppRuntime()
 const { confirm } = runtime.confirm
 const { setHoverTask, clearHover } = useHoverTarget()
-const appSessionStore = useAppSessionStore()
 const globalSearchStore = useGlobalSearchStore()
-const pomodoroStore = usePomodoroStore()
 const taskStore = useTaskStore()
 const subTaskStore = useSubTaskStore()
 
@@ -72,14 +67,8 @@ const hasBusySubTasks = computed(() =>
 const isSubTaskDragDisabled = computed(
   () => isBusy.value || isSubTaskReordering.value || hasBusySubTasks.value
 )
-const pomodoroCount = computed(() => pomodoroStore.getTaskPomodoroCount(props.task.id))
-const isPomodoroRunningForTask = computed(
-  () => pomodoroStore.activeSession?.taskId === props.task.id
-)
-const isPomodoroBusy = computed(() => pomodoroStore.isBusy)
 const dragStartSubTaskOrder = ref<number[]>([])
 const canArchiveTask = computed(() => props.task.parent_id === null && props.task.is_completed)
-const isAllTasksView = computed(() => app.isAllTasksView.value)
 const taskDueState = computed<TaskDueState>(() => ({
   due_at: props.task.due_at,
   due_precision: props.task.due_precision
@@ -105,14 +94,8 @@ const subTaskProgress = computed(() => {
   }
 })
 
-const hasMetaRow = computed(
-  () =>
-    Boolean(subTaskProgress.value) ||
-    hasDueDate.value ||
-    pomodoroCount.value > 0 ||
-    isSaving.value ||
-    isDeleting.value
-)
+// 子任务进度移至行内最右侧，第二行仅在有截止日期或保存/删除态时才出现
+const hasMetaRow = computed(() => hasDueDate.value || isSaving.value || isDeleting.value)
 
 const handleToggle = () => {
   void app.toggleTask(props.task.id)
@@ -131,18 +114,6 @@ const handleDelete = async () => {
 
 const handleArchive = async () => {
   await app.archiveTask(props.task.id)
-}
-
-const handleStartPomodoro = async () => {
-  if (typeof pomodoroStore.startForTask !== 'function') {
-    runtime.toast.show('番茄钟模块已更新，请刷新页面后重试。', 'info')
-    return
-  }
-
-  const started = await pomodoroStore.startForTask(props.task)
-  if (started) {
-    appSessionStore.setCurrentMainView('pomodoro')
-  }
 }
 
 const editInputRef = ref<HTMLTextAreaElement | null>(null)
@@ -247,7 +218,6 @@ const cardClasses = computed(() => ({
   'card--done': props.task.is_completed,
   'card--busy': isBusy.value,
   'card--due-open': isDuePickerOpen.value,
-  'card--drag-disabled': isAllTasksView.value,
   'card--search-highlight': globalSearchStore.activeHighlightTaskId === props.task.id,
   'card--priority-high': props.task.priority === 'high',
   'card--priority-medium': props.task.priority === 'medium',
@@ -264,7 +234,7 @@ const prioritySwitchTitle = computed(() => {
   const nextCode = getTaskPriorityCode(nextPriority.value)
   const nextTitle = getTaskPriorityTitle(nextPriority.value)
 
-  return `${currentCode} ${currentTitle}，点击切换为 ${nextCode} ${nextTitle}`
+  return `${currentCode} ${currentTitle} · 点击切为 ${nextCode} ${nextTitle}`
 })
 
 const handleDueApply = (value: TaskDueState) => {
@@ -319,23 +289,18 @@ const onSubTaskDragEnd = async () => {
     @mouseleave="onCardMouseLeave"
     @contextmenu="handleContextMenu"
   >
-    <button
-      v-tooltip="prioritySwitchTitle"
-      class="card__priority-switch"
-      :disabled="isBusy"
-      :aria-label="prioritySwitchTitle"
-      @click.stop="handlePriorityCycle"
-      @dblclick.stop
-    />
-
     <div class="card__row">
-      <div v-if="!isAllTasksView" v-tooltip="'拖拽排序'" class="card__drag-handle">
-        <GripVertical :size="13" />
+      <div v-tooltip="'拖拽排序'" class="card__drag-handle">
+        <GripVertical :size="12" />
       </div>
 
+      <!-- 复选框边框直接表达优先级（Todoist 极简范式，彻底消灭左侧长竖杠） -->
       <button
         class="card__check"
-        :class="{ 'card__check--on': task.is_completed }"
+        :class="[
+          `card__check--${task.priority}`,
+          { 'card__check--on': task.is_completed }
+        ]"
         :disabled="isBusy"
         @click="handleToggle"
       >
@@ -361,6 +326,15 @@ const onSubTaskDragEnd = async () => {
               <span v-else>{{ part.text }}</span>
             </template>
           </div>
+
+          <!-- 进度小标移至行内右侧，保持单行紧凑呼吸感 -->
+          <span
+            v-if="subTaskProgress && !isEditing"
+            class="card__inline-progress"
+            :class="{ 'card__inline-progress--done': subTaskProgress.done === subTaskProgress.total }"
+          >
+            {{ subTaskProgress.done }}/{{ subTaskProgress.total }}
+          </span>
         </div>
 
         <div v-if="shouldShowDescription" class="card__description">
@@ -387,9 +361,6 @@ const onSubTaskDragEnd = async () => {
         </div>
 
         <div v-if="hasMetaRow" class="card__meta">
-          <span v-if="subTaskProgress" class="card__progress">
-            {{ subTaskProgress.done }}/{{ subTaskProgress.total }}
-          </span>
           <TaskDueDatePicker
             v-if="hasDueDate"
             :due-state="taskDueState"
@@ -399,20 +370,23 @@ const onSubTaskDragEnd = async () => {
             @apply="handleDueApply"
             @open-change="handleDueOpenChange"
           />
-          <span
-            v-if="pomodoroCount > 0"
-            class="card__pomodoro-badge"
-            :title="`已完成 ${pomodoroCount} 个番茄`"
-          >
-            <Timer class="card__pomodoro-badge-icon" :size="10" />
-            <span class="card__pomodoro-badge-count">{{ pomodoroCount }}</span>
-          </span>
           <span v-if="isSaving" class="card__status">保存中</span>
           <span v-else-if="isDeleting" class="card__status card__status--danger">删除中</span>
         </div>
       </div>
 
+      <!-- 右侧渐变羽化悬浮操作条：hover 原位浮现，零折行抖动 -->
       <div class="card__actions" :class="{ 'card__actions--hidden': isInlineEditing }">
+        <button
+          v-tooltip="prioritySwitchTitle"
+          class="card__action card__priority-btn"
+          :class="`card__priority-btn--${task.priority}`"
+          :disabled="isBusy"
+          @click.stop="handlePriorityCycle"
+        >
+          <Flag :size="13" :stroke-width="1.9" />
+        </button>
+
         <span
           v-if="!hasDueDate"
           class="card__action-slot"
@@ -436,17 +410,7 @@ const onSubTaskDragEnd = async () => {
           :disabled="isBusy"
           @click="startDescriptionEdit"
         >
-          <FileText :size="14" :stroke-width="1.8" />
-        </button>
-
-        <button
-          v-tooltip="isPomodoroRunningForTask ? '番茄钟进行中' : '开始专注'"
-          class="card__action card__pomodoro-btn"
-          :class="{ 'card__pomodoro-btn--active': isPomodoroRunningForTask }"
-          :disabled="isBusy || isPomodoroBusy"
-          @click="handleStartPomodoro"
-        >
-          <Play :size="14" :stroke-width="1.8" />
+          <FileText :size="13" :stroke-width="1.9" />
         </button>
 
         <button
@@ -466,7 +430,7 @@ const onSubTaskDragEnd = async () => {
           :disabled="isBusy"
           @click.stop="handleArchive"
         >
-          <Archive :size="14" :stroke-width="1.8" />
+          <Archive :size="13" :stroke-width="1.9" />
         </button>
 
         <button
@@ -475,7 +439,7 @@ const onSubTaskDragEnd = async () => {
           :disabled="isBusy"
           @click="handleDelete"
         >
-          <Trash2 :size="14" :stroke-width="1.8" />
+          <Trash2 :size="13" :stroke-width="1.9" />
         </button>
       </div>
     </div>
@@ -512,12 +476,12 @@ const onSubTaskDragEnd = async () => {
 @use '../styles/variables' as *;
 
 .card {
-  --card-priority-accent: rgba(196, 125, 43, 0.58);
+  --card-action-fade-bg: #ffffff;
 
   position: relative;
   background: transparent;
   border: 1px solid transparent;
-  border-radius: 10px;
+  border-radius: 9px;
   transition:
     background-color 0.16s ease,
     border-color 0.18s ease,
@@ -525,29 +489,14 @@ const onSubTaskDragEnd = async () => {
     opacity 0.2s ease;
   cursor: default;
 
-  /* 内部圆头优先级细竖条 — 避免 border-left 沿大圆角弯折出现尖角 */
-  &::before {
-    content: '';
-    position: absolute;
-    left: 4px;
-    top: 11px;
-    bottom: 11px;
-    width: 2.5px;
-    border-radius: 999px;
-    background: var(--card-priority-accent);
-    pointer-events: none;
-    transition: opacity 0.16s ease;
-  }
-
-  /* 极细行间分隔线 */
   &::after {
     content: '';
     position: absolute;
-    left: 16px;
-    right: 14px;
+    left: 34px;
+    right: 8px;
     bottom: -1px;
     height: 1px;
-    background: rgba(24, 24, 27, 0.055);
+    background: rgba(24, 24, 27, 0.05);
     pointer-events: none;
     transition: opacity 0.15s ease;
   }
@@ -556,8 +505,20 @@ const onSubTaskDragEnd = async () => {
     opacity: 0;
   }
 
+  /* 当下一条待办处于展开、悬停、拖拽或高亮态时，隐藏当前行底部分隔线，避免与下一张卡片的上边框叠线 */
+  &:has(+ .card:hover),
+  &:has(+ .card--open),
+  &:has(+ .card--dragging),
+  &:has(+ .card--ghost),
+  &:has(+ .card--search-highlight) {
+    &::after {
+      opacity: 0;
+    }
+  }
+
   &:hover {
-    background: #f7f7f9;
+    --card-action-fade-bg: #f6f7f9;
+    background: #f6f7f9;
 
     &::after {
       opacity: 0;
@@ -565,6 +526,7 @@ const onSubTaskDragEnd = async () => {
   }
 
   &--open {
+    --card-action-fade-bg: #ffffff;
     background: $bg-elevated;
     border-color: rgba(24, 24, 27, 0.09);
     box-shadow:
@@ -575,17 +537,22 @@ const onSubTaskDragEnd = async () => {
       opacity: 0;
     }
 
+    .card__inline-progress {
+      margin-right: 26px;
+    }
+
     &:hover {
+      --card-action-fade-bg: #ffffff;
       background: $bg-elevated;
       border-color: rgba(24, 24, 27, 0.13);
     }
   }
 
   &--done {
-    opacity: 0.56;
+    opacity: 0.55;
 
     &:hover {
-      opacity: 0.86;
+      opacity: 0.85;
     }
   }
 
@@ -594,6 +561,7 @@ const onSubTaskDragEnd = async () => {
   }
 
   &--search-highlight {
+    --card-action-fade-bg: #ffffff;
     background: $bg-elevated;
     border-color: rgba($signal-color, 0.34);
     box-shadow:
@@ -605,55 +573,25 @@ const onSubTaskDragEnd = async () => {
       opacity: 0;
     }
   }
-
-  &--priority-high {
-    --card-priority-accent: rgba(200, 75, 75, 0.82);
-  }
-
-  &--priority-medium {
-    --card-priority-accent: rgba(196, 125, 43, 0.55);
-  }
-
-  &--priority-low {
-    --card-priority-accent: rgba(139, 149, 165, 0.28);
-  }
-}
-
-.card__priority-switch {
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 12px;
-  padding: 0;
-  border: none;
-  border-radius: 10px 0 0 10px;
-  background: transparent;
-  cursor: pointer;
-  z-index: 2;
-
-  &:disabled {
-    cursor: not-allowed;
-  }
 }
 
 .card__row {
   display: flex;
   align-items: flex-start;
   gap: 10px;
-  padding: 10px 10px 10px 16px;
+  padding: 9px 8px 9px 8px;
   position: relative;
 }
 
-/* 外挂在任务行左外侧留白区，与优先级竖线彻底分离且互不遮挡 */
 .card__drag-handle {
   position: absolute;
-  left: -20px;
-  top: 11px;
+  left: -13px;
+  top: 10px;
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 20px;
-  height: 20px;
-  padding-right: 2px;
+  width: 14px;
+  height: 18px;
   color: $text-muted;
   opacity: 0;
   cursor: grab;
@@ -707,13 +645,14 @@ const onSubTaskDragEnd = async () => {
   }
 }
 
+/* 复选框以细腻色阶自然表达优先级，告别满屏竖条 */
 .card__check {
   flex-shrink: 0;
-  width: 18px;
-  height: 18px;
+  width: 17px;
+  height: 17px;
   margin-top: 2px;
   border: 1.5px solid rgba(24, 24, 27, 0.24);
-  border-radius: 5.5px;
+  border-radius: 50%;
   cursor: pointer;
   display: flex;
   align-items: center;
@@ -727,10 +666,34 @@ const onSubTaskDragEnd = async () => {
     opacity 0.16s ease;
   padding: 0;
 
-  &:hover:not(:disabled):not(.card__check--on) {
-    border-color: $accent-color;
-    background: $accent-soft;
-    box-shadow: 0 0 0 3px rgba($accent-color, 0.06);
+  &--high {
+    border-color: rgba($priority-high, 0.88);
+    background: rgba($priority-high, 0.07);
+
+    &:hover:not(:disabled):not(.card__check--on) {
+      border-color: $priority-high;
+      background: rgba($priority-high, 0.14);
+    }
+  }
+
+  &--medium {
+    border-color: rgba($priority-medium, 0.8);
+    background: rgba($priority-medium, 0.055);
+
+    &:hover:not(:disabled):not(.card__check--on) {
+      border-color: $priority-medium;
+      background: rgba($priority-medium, 0.13);
+    }
+  }
+
+  &--low {
+    border-color: rgba($priority-low, 0.55);
+    background: transparent;
+
+    &:hover:not(:disabled):not(.card__check--on) {
+      border-color: $priority-low;
+      background: rgba($priority-low, 0.1);
+    }
   }
 
   &:disabled {
@@ -792,18 +755,24 @@ const onSubTaskDragEnd = async () => {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
 }
 
 .card__headline {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
   min-width: 0;
 }
 
 .card__text {
-  font-size: $font-lg;
+  flex: 1;
+  min-width: 0;
+  font-size: 13.5px;
   font-weight: 450;
   color: $text-primary;
-  line-height: 1.55;
+  line-height: 1.5;
   word-break: break-word;
   user-select: text;
   cursor: text;
@@ -814,6 +783,19 @@ const onSubTaskDragEnd = async () => {
     text-decoration: line-through;
     text-decoration-color: rgba($text-muted, 0.45);
     font-weight: 400;
+  }
+}
+
+.card__inline-progress {
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 500;
+  color: $text-muted;
+  font-variant-numeric: tabular-nums;
+  transition: opacity 0.12s ease 0.15s;
+
+  &--done {
+    color: $success-color;
   }
 }
 
@@ -833,9 +815,9 @@ const onSubTaskDragEnd = async () => {
   min-width: 0;
   background: transparent;
   color: $text-primary;
-  font-size: $font-lg;
+  font-size: 13.5px;
   font-weight: 450;
-  line-height: 1.55;
+  line-height: 1.5;
   padding: 0;
   margin: 0;
   display: block;
@@ -850,16 +832,23 @@ const onSubTaskDragEnd = async () => {
 }
 
 .card__description {
-  margin-top: 1px;
+  margin-top: 2px;
 }
 
 .card__description-text {
-  color: $text-secondary;
-  font-size: $font-sm;
-  line-height: 1.55;
+  color: #787883;
+  font-size: 11.5px;
+  line-height: 1.45;
   white-space: pre-line;
   word-break: break-word;
   cursor: text;
+
+  .card:not(.card--open) & {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
 }
 
 .card__description-input {
@@ -879,7 +868,7 @@ const onSubTaskDragEnd = async () => {
   color: $text-secondary;
   font-size: $font-sm;
   font-family: inherit;
-  line-height: 1.55;
+  line-height: 1.5;
   box-shadow: 0 1.5px 0 0 rgba($accent-color, 0.24);
 
   &::placeholder {
@@ -891,52 +880,8 @@ const onSubTaskDragEnd = async () => {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 5px;
   margin-top: 2px;
-}
-
-.card__progress {
-  display: inline-flex;
-  align-items: center;
-  height: 20px;
-  box-sizing: border-box;
-  font-size: $font-xs;
-  font-weight: 500;
-  color: $text-secondary;
-  background: $bg-subtle;
-  border-radius: 6px;
-  padding: 0 7px;
-  line-height: 1;
-  flex-shrink: 0;
-  font-variant-numeric: tabular-nums;
-}
-
-.card__pomodoro-badge {
-  display: inline-flex;
-  align-items: center;
-  box-sizing: border-box;
-  gap: 4px;
-  height: 20px;
-  font-size: $font-xs;
-  font-weight: 500;
-  color: $pomodoro-color;
-  background: rgba($pomodoro-color, 0.08);
-  border-radius: 6px;
-  padding: 0 7px;
-  line-height: 1;
-  flex-shrink: 0;
-  font-variant-numeric: tabular-nums;
-}
-
-.card__pomodoro-badge-icon {
-  color: $pomodoro-color;
-  flex-shrink: 0;
-}
-
-.card__pomodoro-badge-count {
-  display: inline-flex;
-  align-items: center;
-  line-height: 1;
 }
 
 .card__status {
@@ -950,12 +895,18 @@ const onSubTaskDragEnd = async () => {
   }
 }
 
+/* 右侧渐变羽化悬浮条 — 默认背景透明，避免非 hover 时遮挡行尾 0/5 进度数字 */
 .card__actions {
+  position: absolute;
+  top: 6px;
+  right: 4px;
   display: inline-flex;
   align-items: center;
-  gap: 2px;
-  flex-shrink: 0;
-  margin-top: -1px;
+  gap: 1px;
+  padding-left: 20px;
+  background: transparent;
+  border-radius: 0 7px 7px 0;
+  pointer-events: none;
 
   &--hidden {
     visibility: hidden;
@@ -963,13 +914,34 @@ const onSubTaskDragEnd = async () => {
   }
 }
 
+.card:hover .card__actions,
+.card:has(:focus-visible) .card__actions,
+.card--due-open .card__actions {
+  z-index: 2;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    var(--card-action-fade-bg) 26%,
+    var(--card-action-fade-bg) 100%
+  );
+}
+
+.card:hover .card__inline-progress,
+.card:has(:focus-visible) .card__inline-progress,
+.card--due-open .card__inline-progress {
+  opacity: 0;
+  transition: none;
+}
+
 .card__action-slot {
   display: inline-flex;
   opacity: 0;
+  pointer-events: none;
   transition: opacity $transition-fast;
 
   &--visible {
     opacity: 1 !important;
+    pointer-events: auto;
   }
 }
 
@@ -978,13 +950,14 @@ const onSubTaskDragEnd = async () => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 26px;
-  height: 26px;
+  width: 24px;
+  height: 24px;
   padding: 0;
   background: transparent;
   border: none;
   color: $text-secondary;
   opacity: 0;
+  pointer-events: none;
   cursor: pointer;
   transition:
     color $transition-fast,
@@ -995,12 +968,31 @@ const onSubTaskDragEnd = async () => {
 
   &:hover:not(:disabled) {
     color: $text-primary;
-    background: $bg-subtle;
+    background: rgba(24, 24, 27, 0.06);
   }
 
   &:disabled {
     cursor: not-allowed;
-    opacity: 0.35;
+  }
+}
+
+.card__priority-btn {
+  &--high {
+    color: $priority-high;
+
+    &:hover:not(:disabled) {
+      color: $priority-high;
+      background: rgba($priority-high, 0.09);
+    }
+  }
+
+  &--medium {
+    color: $priority-medium;
+
+    &:hover:not(:disabled) {
+      color: $priority-medium;
+      background: rgba($priority-medium, 0.09);
+    }
   }
 }
 
@@ -1011,36 +1003,18 @@ const onSubTaskDragEnd = async () => {
 .card--due-open .card__action,
 .card--due-open .card__action-slot {
   opacity: 1;
+  pointer-events: auto;
+
+  &:disabled {
+    opacity: 0.35;
+  }
 }
 
 .card__toggle {
   &--on {
     opacity: 1 !important;
+    pointer-events: auto;
     color: $text-primary;
-  }
-}
-
-.card__pomodoro-btn {
-  &--active {
-    opacity: 1 !important;
-    color: $success-color;
-    background: rgba($success-color, 0.1);
-    animation: pomo-pulse 2s ease-in-out infinite;
-
-    &:hover:not(:disabled) {
-      color: $success-color;
-      background: rgba($success-color, 0.15);
-    }
-  }
-}
-
-@keyframes pomo-pulse {
-  0%,
-  100% {
-    box-shadow: 0 0 0 0 rgba($success-color, 0.2);
-  }
-  50% {
-    box-shadow: 0 0 0 5px rgba($success-color, 0);
   }
 }
 
@@ -1060,7 +1034,7 @@ const onSubTaskDragEnd = async () => {
   }
 }
 
-/* 展开子任务区 — grid-template-rows 驱动真实高度插值，避免闪跳 */
+/* 展开子任务区 — grid-template-rows 驱动真实高度插值 */
 .card__subs-shell {
   display: grid;
   grid-template-rows: 1fr;
@@ -1072,8 +1046,8 @@ const onSubTaskDragEnd = async () => {
 }
 
 .card__subs {
-  margin: 0 14px 10px 44px;
-  padding-top: 8px;
+  margin: 0 10px 9px 32px;
+  padding-top: 7px;
   border-top: 1px solid $border-subtle;
 }
 

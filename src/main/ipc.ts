@@ -50,7 +50,7 @@ export function registerIpcHandlers(options: RegisterIpcHandlersOptions = {}): v
   ipcMain.handle('db:get-archived-task-groups', () => db.getArchivedTaskGroups())
   ipcMain.handle('db:search-tasks', (_event, payload: unknown) => {
     const request = parseSearchTasksRequest(payload, 'db:search-tasks.request')
-    return db.searchTasks(request)
+    return db.searchTasks(request, { customCategoriesOnly: true })
   })
   ipcMain.handle('db:create-task', (_event, payload: unknown) => {
     const request = parseCreateTaskRequest(payload, 'db:create-task.request')
@@ -68,6 +68,9 @@ export function registerIpcHandlers(options: RegisterIpcHandlersOptions = {}): v
             .find((item) => item.name.trim().toLocaleLowerCase() === normalizedCategoryName)
     if (request.categoryId !== null && !category) {
       throw new Error('quick-add:submit.request.categoryId does not exist')
+    }
+    if (category?.is_system) {
+      throw new Error('快速添加只支持自定义分类')
     }
 
     const resolvedCategory =

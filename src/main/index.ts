@@ -93,6 +93,13 @@ type GlobalHotkeyAction = 'showWindow' | 'showWindowAndFocusInput'
 type GlobalHotkeyConfig = Record<GlobalHotkeyAction, HotkeyBinding>
 
 interface StoreType {
+  pocketWindowBounds?: {
+    width: number
+    height: number
+    x: number
+    y: number
+    displayId?: number
+  }
   windowBounds: {
     width: number
     height: number
@@ -110,8 +117,8 @@ interface StoreType {
 }
 
 const store = new Store<StoreType>()
-const DEFAULT_WINDOW_SIZE = { width: 900, height: 670 }
-const MIN_WINDOW_SIZE = { width: MIN_MAIN_WINDOW_WIDTH, height: 500 }
+const DEFAULT_WINDOW_SIZE = { width: 420, height: 640 }
+const MIN_WINDOW_SIZE = { width: MIN_MAIN_WINDOW_WIDTH, height: 360 }
 const QUICK_ADD_WINDOW_SIZE = { width: 460, height: 168 }
 const QUICK_ADD_WINDOW_HEIGHT_RANGE = { min: 140, max: 420 }
 const QUICK_ADD_WINDOW_EDGE_MARGIN = 18
@@ -593,7 +600,7 @@ function resolveDisplayForSavedBounds(savedBounds: StoreType['windowBounds']): {
 }
 
 function resolveInitialWindowBounds(): Rectangle {
-  const savedBounds = store.get('windowBounds')
+  const savedBounds = store.get('pocketWindowBounds')
   if (
     !savedBounds ||
     !isFiniteNumber(savedBounds.width) ||
@@ -647,7 +654,7 @@ function persistWindowBounds(win: BrowserWindow): void {
     displayId: display.id
   }
 
-  store.set('windowBounds', persistedBounds)
+  store.set('pocketWindowBounds', persistedBounds)
 }
 
 function isHiddenLaunch(): boolean {
@@ -1444,10 +1451,6 @@ function bindMainWindow(win: BrowserWindow, options: { launchedHidden: boolean }
     }
 
     initAutoUpdater(win)
-
-    if (is.dev) {
-      win.webContents.openDevTools({ mode: 'detach' })
-    }
   })
 
   win.webContents.setWindowOpenHandler((details) => {
@@ -1503,7 +1506,7 @@ function createWindow(): BrowserWindow {
     process.platform === 'darwin'
       ? {
           titleBarStyle: 'hiddenInset' as const,
-          trafficLightPosition: { x: 16, y: 15 }
+          trafficLightPosition: { x: 14, y: 14 }
         }
       : {}
 
@@ -1515,6 +1518,7 @@ function createWindow(): BrowserWindow {
     minWidth: minWindowSize.width,
     minHeight: minWindowSize.height,
     show: false,
+    transparent: true,
     frame: process.platform === 'darwin',
     ...macWindowChrome,
     autoHideMenuBar: true,

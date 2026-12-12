@@ -18,11 +18,59 @@ export function useTaskMoveDrag() {
     dropCategoryId.value = null
   }
 
-  function setHoverCategory(categoryId: number | null) {
+  function canAcceptTaskDrop(categoryId: number | null): categoryId is number {
+    return (
+      categoryId !== null && dragTaskId.value !== null && dragSourceCategoryId.value !== categoryId
+    )
+  }
+
+  function handleTaskDragEnter(event: DragEvent, categoryId: number | null) {
+    if (!canAcceptTaskDrop(categoryId)) {
+      return
+    }
+
+    event.preventDefault()
     hoverCategoryId.value = categoryId
   }
 
-  function markDropHandled(categoryId: number | null = null) {
+  function handleTaskDragOver(event: DragEvent, categoryId: number | null) {
+    if (!canAcceptTaskDrop(categoryId)) {
+      return
+    }
+
+    event.preventDefault()
+    if (event.dataTransfer) {
+      event.dataTransfer.dropEffect = 'move'
+    }
+    hoverCategoryId.value = categoryId
+  }
+
+  function handleTaskDragLeave(event: DragEvent, categoryId: number | null) {
+    if (!canAcceptTaskDrop(categoryId) || hoverCategoryId.value !== categoryId) {
+      return
+    }
+
+    const currentTarget = event.currentTarget
+    if (!(currentTarget instanceof HTMLElement)) {
+      hoverCategoryId.value = null
+      return
+    }
+
+    const nextTarget = document.elementFromPoint(event.clientX, event.clientY)
+    if (nextTarget && currentTarget.contains(nextTarget)) {
+      return
+    }
+
+    hoverCategoryId.value = null
+  }
+
+  function handleTaskDrop(event: DragEvent, categoryId: number | null) {
+    if (!canAcceptTaskDrop(categoryId)) {
+      return
+    }
+
+    event.preventDefault()
+    hoverCategoryId.value = null
     dropHandled.value = true
     dropCategoryId.value = categoryId
   }
@@ -43,8 +91,10 @@ export function useTaskMoveDrag() {
     dropCategoryId,
     isDraggingTask,
     startTaskMoveDrag,
-    setHoverCategory,
-    markDropHandled,
+    handleTaskDragEnter,
+    handleTaskDragOver,
+    handleTaskDragLeave,
+    handleTaskDrop,
     clearTaskMoveDrag
   }
 }
