@@ -533,6 +533,7 @@ onBeforeUnmount(() => {
   position: fixed;
   inset: 0;
   z-index: $z-modal;
+  -webkit-app-region: no-drag;
   display: flex;
   align-items: flex-start;
   justify-content: center;

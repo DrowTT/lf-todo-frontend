@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import draggable from 'vuedraggable'
 import type { Task, TaskDueState } from '../../../shared/types/models'
 import { useAppFacade } from '../app/facade/useAppFacade'
@@ -268,12 +268,17 @@ const prioritySwitchTitle = computed(() => {
 })
 
 const handleDueApply = (value: TaskDueState) => {
+  isDuePickerOpen.value = false
   void taskStore.updateTaskDue(props.task.id, value)
 }
 
 const handleDueOpenChange = (value: boolean) => {
   isDuePickerOpen.value = value
 }
+
+watch(hasDueDate, () => {
+  isDuePickerOpen.value = false
+})
 
 const handlePriorityCycle = () => {
   if (isBusy.value) {
@@ -1001,8 +1006,8 @@ const onSubTaskDragEnd = async () => {
 
 .card:hover .card__action,
 .card:hover .card__action-slot,
-.card:focus-within .card__action,
-.card:focus-within .card__action-slot,
+.card:has(:focus-visible) .card__action,
+.card:has(:focus-visible) .card__action-slot,
 .card--due-open .card__action,
 .card--due-open .card__action-slot {
   opacity: 1;

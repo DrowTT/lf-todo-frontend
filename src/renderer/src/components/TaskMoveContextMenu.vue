@@ -57,6 +57,7 @@ watch(
 .task-move-menu {
   position: fixed;
   z-index: $z-context-menu;
+  -webkit-app-region: no-drag;
   min-width: 168px;
   max-width: calc(100vw - 24px);
   max-height: calc(100vh - 24px);

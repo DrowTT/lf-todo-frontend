@@ -1120,6 +1120,7 @@ onUnmounted(() => {
     top: 0;
     left: 0;
     z-index: $z-dropdown;
+    -webkit-app-region: no-drag;
   }
 
   &__option {
