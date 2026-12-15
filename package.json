@@ -10,7 +10,7 @@
     "format": "prettier --write .",
     "lint": "eslint --cache .",
     "lint:errors": "eslint --cache . --quiet",
-    "test:unit": "vitest run",
+    "test:unit": "node scripts/test-unit.mjs",
     "clean:dist": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
     "typecheck:node": "tsc --noEmit -p tsconfig.node.json --composite false",
     "typecheck:web": "vue-tsc --noEmit -p tsconfig.web.json --composite false",

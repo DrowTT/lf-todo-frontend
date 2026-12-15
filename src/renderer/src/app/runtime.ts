@@ -83,6 +83,7 @@ function createUnavailableTaskRepository(): TaskRepository {
       'taskRepository.moveTaskToCategory'
     ),
     deleteTask: createUnavailableAction<[number], void>('taskRepository.deleteTask'),
+    restoreDeletedTask: createUnavailableAction<[number], void>('taskRepository.restoreDeletedTask'),
     setTaskCompleted: createUnavailableAction<[number, boolean], void>(
       'taskRepository.setTaskCompleted'
     ),

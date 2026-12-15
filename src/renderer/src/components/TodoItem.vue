@@ -9,7 +9,7 @@ import { useInlineEdit } from '../composables/useInlineEdit'
 import { useAutoHeight } from '../composables/useAutoHeight'
 import { useGlobalSearchStore } from '../store/globalSearch'
 import { useSubTaskStore } from '../store/subtask'
-import { useTaskStore } from '../store/task'
+import { isArchivable, useTaskStore } from '../store/task'
 import { buildSearchHighlightParts } from '../utils/searchHighlight'
 import { isPlainEnterKey, isPlainEscapeKey } from '../utils/ime'
 import { hasTaskDue } from '../utils/taskDue'
@@ -68,7 +68,7 @@ const isSubTaskDragDisabled = computed(
   () => isBusy.value || isSubTaskReordering.value || hasBusySubTasks.value
 )
 const dragStartSubTaskOrder = ref<number[]>([])
-const canArchiveTask = computed(() => props.task.parent_id === null && props.task.is_completed)
+const canArchiveTask = computed(() => isArchivable(props.task))
 const taskDueState = computed<TaskDueState>(() => ({
   due_at: props.task.due_at,
   due_precision: props.task.due_precision

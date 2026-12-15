@@ -29,19 +29,21 @@ const isSubmitting = computed(() => app.isLoading.value || app.taskStore.isCreat
 const handleSubmit = async () => {
   if (!hasContent.value || isSubmitting.value) return
 
+  const scopeKey = app.currentTaskScopeKey.value
   const created = await app.addTask(content.value.trim(), {
     dueState: dueState.value,
     priority: priority.value
   })
   if (!created) return
 
-  const scopeKey = app.currentTaskScopeKey.value
-  content.value = ''
-  dueState.value = cloneTaskDueState(EMPTY_TASK_DUE_STATE)
-  priority.value = DEFAULT_TASK_PRIORITY
   appSessionStore.clearTaskDraft(scopeKey)
   appSessionStore.clearTaskDueDraft(scopeKey)
   appSessionStore.clearTaskPriorityDraft(scopeKey)
+  if (scopeKey !== app.currentTaskScopeKey.value) return
+
+  content.value = ''
+  dueState.value = cloneTaskDueState(EMPTY_TASK_DUE_STATE)
+  priority.value = DEFAULT_TASK_PRIORITY
   nextTick(resetHeight)
 }
 

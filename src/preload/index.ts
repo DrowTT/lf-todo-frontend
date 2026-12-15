@@ -204,6 +204,13 @@ const api = {
       ipcRenderer
         .invoke('db:delete-task', expectInteger(id, 'db:delete-task.request.id', { min: 1 }))
         .then((value) => parseVoid(value, 'db:delete-task.response')),
+    restoreDeletedTask: (id: number) =>
+      ipcRenderer
+        .invoke(
+          'db:restore-deleted-task',
+          expectInteger(id, 'db:restore-deleted-task.request.id', { min: 1 })
+        )
+        .then((value) => parseVoid(value, 'db:restore-deleted-task.response')),
     toggleTaskComplete: (id: number) =>
       ipcRenderer
         .invoke('db:toggle-task', expectInteger(id, 'db:toggle-task.request.id', { min: 1 }))

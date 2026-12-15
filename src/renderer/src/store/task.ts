@@ -28,11 +28,8 @@ const EMPTY_TASK_DUE_STATE: TaskDueState = {
   due_precision: null
 }
 
-export interface DeletedTaskSnapshot {
-  task: Task
-  subTasks: Task[]
-  wasExpanded: boolean
-  previousOrderedIds: number[]
+export function isArchivable(task: Task): boolean {
+  return task.parent_id === null && task.is_completed && task.subtask_done === task.subtask_total
 }
 
 export interface ArchivedCompletedSnapshot {
@@ -103,20 +100,6 @@ export const useTaskStore = defineStore('task', () => {
     }
   }
 
-  function captureDeletedTaskSnapshot(taskId: number): DeletedTaskSnapshot | null {
-    const task = tasks.value.find((item) => item.id === taskId)
-    if (!task) return null
-
-    const subTaskStore = useSubTaskStore()
-
-    return {
-      task: { ...task },
-      subTasks: (subTaskStore.subTasksMap[taskId] ?? []).map((subTask) => ({ ...subTask })),
-      wasExpanded: subTaskStore.expandedTaskIds.has(taskId),
-      previousOrderedIds: tasks.value.map((item) => item.id)
-    }
-  }
-
   function isTaskDeleting(id: number) {
     return hasPendingOperation({ type: TASK_OPERATION_TYPES.delete, entityId: id })
   }
@@ -150,20 +133,21 @@ export const useTaskStore = defineStore('task', () => {
   async function fetchTasks(categoryId: number) {
     const requestId = ++latestFetchRequestId
     isLoading.value = true
+    if (tasks.value[0]?.category_id !== categoryId) tasks.value = []
 
     try {
       const nextTasks = await taskRepository.getTasks(categoryId)
 
-      if (requestId !== latestFetchRequestId) {
-        return
-      }
+      if (requestId !== latestFetchRequestId) return false
 
       tasks.value = nextTasks
       const pending = nextTasks.filter(
         (task) => !task.is_completed && task.parent_id === null
       ).length
       pendingCounts.value[categoryId] = pending
+      return true
     } catch (error) {
+      if (requestId !== latestFetchRequestId) return false
       console.error('[taskStore] fetchTasks failed', error)
       toast.show('加载任务列表失败，请重试')
       throw error
@@ -186,6 +170,7 @@ export const useTaskStore = defineStore('task', () => {
     dueState: TaskDueState = EMPTY_TASK_DUE_STATE,
     priority: TaskPriority = DEFAULT_TASK_PRIORITY
   ) {
+    const requestId = latestFetchRequestId
     return runTaskAction({
       key: buildPendingOperationKey(TASK_OPERATION_TYPES.create, categoryId),
       type: TASK_OPERATION_TYPES.create,
@@ -199,7 +184,7 @@ export const useTaskStore = defineStore('task', () => {
           priority
         }),
       onSuccess: (newTask) => {
-        tasks.value.unshift(newTask)
+        if (requestId === latestFetchRequestId) tasks.value.unshift(newTask)
         adjustPendingCountForTask(newTask, 1)
       },
       errorMessage: '创建任务失败，请重试',
@@ -234,6 +219,7 @@ export const useTaskStore = defineStore('task', () => {
         task.is_completed = nextCompleted
         adjustPendingCountForTask(task, nextCompleted ? -1 : 1)
 
+        if (nextCompleted) task.subtask_done = task.subtask_total
         if (nextCompleted && subTasks) {
           subTasks.forEach((subTask) => {
             subTask.is_completed = true
@@ -298,14 +284,11 @@ export const useTaskStore = defineStore('task', () => {
     if (index === -1) return false
 
     const task = tasks.value[index]
+    const requestId = latestFetchRequestId
     const previousTasks = tasks.value.slice()
     const previousPendingCount = pendingCounts.value[task.category_id] ?? 0
     const hadPendingCount = task.category_id in pendingCounts.value
-    const snapshot = captureDeletedTaskSnapshot(id)
-
-    if (!snapshot) return false
-
-    const success = await runTaskAction({
+    return runTaskAction({
       key: buildPendingOperationKey(TASK_OPERATION_TYPES.delete, id),
       type: TASK_OPERATION_TYPES.delete,
       entityId: id,
@@ -318,79 +301,16 @@ export const useTaskStore = defineStore('task', () => {
       },
       execute: () => taskRepository.deleteTask(id),
       rollback: () => {
-        tasks.value = previousTasks
+        if (requestId === latestFetchRequestId) tasks.value = previousTasks
         restorePendingCount(task.category_id, previousPendingCount, hadPendingCount)
       },
       errorMessage: '删除任务失败，请重试',
       logPrefix: '[taskStore] deleteTask failed'
     })
-
-    return success ? snapshot : false
   }
 
-  async function restoreDeletedTask(
-    snapshot: DeletedTaskSnapshot,
-    options: {
-      reorderToPrevious?: boolean
-      persistReorder?: boolean
-      viewScopeKey?: string | number
-    } = {}
-  ) {
-    const subTaskStore = useSubTaskStore()
-    const createdTask = await taskRepository.createTask({
-      content: snapshot.task.content,
-      categoryId: snapshot.task.category_id,
-      due_at: snapshot.task.due_at,
-      due_precision: snapshot.task.due_precision,
-      priority: snapshot.task.priority
-    })
-
-    if (snapshot.task.is_completed) {
-      await taskRepository.setTaskCompleted(createdTask.id, true)
-    }
-
-    const restoredSubTasks: Task[] = []
-    for (const subTask of snapshot.subTasks) {
-      const createdSubTask = await taskRepository.createSubTask(subTask.content, createdTask.id)
-      if (subTask.is_completed) {
-        await taskRepository.setTaskCompleted(createdSubTask.id, true)
-      }
-      restoredSubTasks.push({
-        ...createdSubTask,
-        is_completed: subTask.is_completed
-      })
-    }
-
-    const restoredTask: Task = {
-      ...createdTask,
-      is_completed: snapshot.task.is_completed,
-      subtask_total: restoredSubTasks.length,
-      subtask_done: restoredSubTasks.filter((subTask) => subTask.is_completed).length
-    }
-
-    tasks.value = [...tasks.value, restoredTask]
-    if (!restoredTask.is_completed) {
-      adjustPendingCountForTask(restoredTask, 1)
-    }
-
-    subTaskStore.restoreTaskBundle(
-      restoredTask.id,
-      options.viewScopeKey ?? restoredTask.category_id,
-      restoredSubTasks,
-      snapshot.wasExpanded
-    )
-
-    if (options.reorderToPrevious !== false) {
-      const nextOrderedIds = snapshot.previousOrderedIds.map((id) =>
-        id === snapshot.task.id ? restoredTask.id : id
-      )
-      restoreTaskOrder(nextOrderedIds)
-      if (options.persistReorder !== false) {
-        await taskRepository.reorderTasks(nextOrderedIds)
-      }
-    }
-
-    return restoredTask
+  async function restoreDeletedTask(id: number) {
+    await taskRepository.restoreDeletedTask(id)
   }
 
   async function updateTaskContent(id: number, content: string) {
@@ -435,7 +355,7 @@ export const useTaskStore = defineStore('task', () => {
       rollback: () => {
         task.description = previousDescription
       },
-      errorMessage: '????????????',
+      errorMessage: '保存任务备注失败，请重试',
       logPrefix: '[taskStore] updateTaskDescription failed'
     })
   }
@@ -515,6 +435,7 @@ export const useTaskStore = defineStore('task', () => {
     }
 
     const subTaskStore = useSubTaskStore()
+    const requestId = latestFetchRequestId
     const previousTasks = tasks.value.map((item) => ({ ...item }))
     const previousPendingCounts = { ...pendingCounts.value }
     const previousSubTasks =
@@ -550,6 +471,7 @@ export const useTaskStore = defineStore('task', () => {
       },
       execute: () => taskRepository.moveTaskToCategory(id, targetCategoryId),
       rollback: () => {
+        if (requestId !== latestFetchRequestId) return
         tasks.value = previousTasks
         pendingCounts.value = previousPendingCounts
 
@@ -574,32 +496,20 @@ export const useTaskStore = defineStore('task', () => {
 
   async function archiveCompletedTasks(categoryId: number) {
     const completedIds = tasks.value
-      .filter((task) => task.parent_id === null && task.is_completed)
+      .filter((task) => task.category_id === categoryId && isArchivable(task))
       .map((task) => task.id)
     if (completedIds.length === 0) {
       return undefined
     }
 
     const completedIdSet = new Set(completedIds)
-    const previousTasks = tasks.value.slice()
-
     const success = await runTaskAction({
       key: buildPendingOperationKey(TASK_OPERATION_TYPES.archiveCompleted, 'current'),
       type: TASK_OPERATION_TYPES.archiveCompleted,
       entityId: 'current',
-      before: () => {
+      execute: () => taskRepository.archiveCompletedTaskIds(completedIds),
+      onSuccess: () => {
         tasks.value = tasks.value.filter((task) => !completedIdSet.has(task.id))
-      },
-      execute: async () => {
-        const archivedCount = await taskRepository.archiveCompletedTasks(categoryId)
-        if (archivedCount !== completedIds.length) {
-          throw new Error(
-            `[taskStore] archiveCompletedTasks mismatch: expected ${completedIds.length}, got ${archivedCount}`
-          )
-        }
-      },
-      rollback: () => {
-        tasks.value = previousTasks
       },
       errorMessage: '归档已完成任务失败，请重试',
       logPrefix: '[taskStore] archiveCompletedTasks failed'
@@ -627,6 +537,7 @@ export const useTaskStore = defineStore('task', () => {
     }
 
     const task = tasks.value[index]
+    const requestId = latestFetchRequestId
     const previousTasks = tasks.value.slice()
 
     const success = await runTaskAction({
@@ -638,7 +549,7 @@ export const useTaskStore = defineStore('task', () => {
       },
       execute: () => taskRepository.archiveTask!(id),
       rollback: () => {
-        tasks.value = previousTasks
+        if (requestId === latestFetchRequestId) tasks.value = previousTasks
       },
       errorMessage: '归档任务失败，请重试',
       logPrefix: '[taskStore] archiveTask failed'

@@ -17,6 +17,16 @@ import {
 const taskPrioritySchema = z.enum(['low', 'medium', 'high'])
 const duePrecisionSchema = z.enum(['date', 'datetime'])
 
+function hasValidDuePair(input: {
+  due_at?: number | null
+  due_precision?: string | null
+}): boolean {
+  if (input.due_at === undefined || input.due_precision === undefined) {
+    return input.due_at === input.due_precision
+  }
+  return (input.due_at === null) === (input.due_precision === null)
+}
+
 const taskUpdateSchema = z
   .object({
     content: z.string().trim().min(1).max(200).optional(),
@@ -27,6 +37,7 @@ const taskUpdateSchema = z
     due_precision: duePrecisionSchema.nullable().optional(),
     priority: taskPrioritySchema.optional()
   })
+  .refine(hasValidDuePair, '截止日期和精度必须同时提供或清空')
   .refine((value) => Object.keys(value).length > 0, '至少需要提供一个待更新字段')
 
 const batchOperationSchema = z.discriminatedUnion('type', [
@@ -39,15 +50,17 @@ const batchOperationSchema = z.discriminatedUnion('type', [
     id: z.number().int().min(1),
     name: z.string().trim().min(1).max(64)
   }),
-  z.object({
-    type: z.literal('create_task'),
-    content: z.string().trim().min(1).max(100),
-    categoryId: z.number().int().min(1).optional(),
-    categoryName: z.string().trim().min(1).max(64).optional(),
-    priority: taskPrioritySchema.optional(),
-    due_at: z.number().int().min(0).nullable().optional(),
-    due_precision: duePrecisionSchema.nullable().optional()
-  }),
+  z
+    .object({
+      type: z.literal('create_task'),
+      content: z.string().trim().min(1).max(100),
+      categoryId: z.number().int().min(1).optional(),
+      categoryName: z.string().trim().min(1).max(64).optional(),
+      priority: taskPrioritySchema.optional(),
+      due_at: z.number().int().min(0).nullable().optional(),
+      due_precision: duePrecisionSchema.nullable().optional()
+    })
+    .refine(hasValidDuePair, '截止日期和精度必须同时提供或清空'),
   z.object({
     type: z.literal('update_task'),
     id: z.number().int().min(1),

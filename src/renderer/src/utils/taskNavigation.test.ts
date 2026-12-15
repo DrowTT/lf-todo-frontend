@@ -3,6 +3,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { useAppFacade } from '../app/facade/useAppFacade'
 import CategoryList from '../components/CategoryList.vue'
 import TodoList from '../components/TodoList.vue'
+import TodoInput from '../components/TodoInput.vue'
 import TitleBar from '../layout/TitleBar.vue'
 import { useGlobalSearchStore } from '../store/globalSearch'
 import {
@@ -256,4 +257,134 @@ describe('窗口置顶', () => {
       titleBar.unmount()
     }
   })
+})
+
+describe('任务刷新与撤销', () => {
+  it('分类加载失败后清空旧分类任务，过期请求失败不会影响后续选择', async () => {
+    const { app, taskRepository } = setupNavigation()
+    await app.fetchCategories()
+    const getTasks = vi.mocked(taskRepository.getTasks)
+    getTasks.mockRejectedValueOnce(new Error('加载失败'))
+    await expect(app.selectCategory(secondCategory.id)).rejects.toThrow()
+    expect(app.tasks.value).toEqual([])
+    expect(await app.deleteTask(firstCategory.id)).toBe(false)
+    expect(taskRepository.deleteTask).not.toHaveBeenCalled()
+
+    let reject!: (error: Error) => void
+    getTasks.mockReturnValueOnce(
+      new Promise((_, fail) => {
+        reject = fail
+      })
+    )
+    const stale = app.selectCategory(secondCategory.id)
+    await app.selectCategory(firstCategory.id)
+    reject(new Error('过期请求'))
+    await stale
+    expect(app.tasks.value.map((task) => task.category_id)).toEqual([firstCategory.id])
+  })
+
+  it('新增请求返回前切换分类，不混入旧任务或清空新分类草稿', async () => {
+    const { app, taskRepository, pinia } = setupNavigation()
+    await app.fetchCategories()
+    app.appSessionStore.setTaskDraft(secondCategory.id, '生活草稿')
+    let resolve!: (task: ReturnType<typeof createTask>) => void
+    vi.mocked(taskRepository.createTask).mockReturnValueOnce(
+      new Promise((done) => {
+        resolve = done
+      })
+    )
+    const input = mount(TodoInput, {
+      global: { plugins: [pinia], directives: { tooltip: () => {} } }
+    })
+    try {
+      const field = input.get<HTMLTextAreaElement>('textarea')
+      await field.setValue('工作待办')
+      await field.trigger('keydown', { key: 'Enter' })
+      await app.selectCategory(secondCategory.id)
+      resolve(createTask({ id: 10, category_id: firstCategory.id }))
+      await flushPromises()
+      expect(field.element.value).toBe('生活草稿')
+      expect(app.appSessionStore.getTaskDraft(firstCategory.id)).toBe('')
+      expect(app.tasks.value.map((t) => t.category_id)).toEqual([secondCategory.id])
+    } finally {
+      input.unmount()
+    }
+  })
+
+  it('设置页重启及快速新增后，返回待办能看到最新任务', async () => {
+    localStorage.setItem(sessionKey, JSON.stringify({ currentMainView: 'settings' }))
+    const { app, taskRepository } = setupNavigation()
+    await app.fetchCategories()
+    expect(app.currentMainView.value).toBe('settings')
+    expect(app.tasks.value).toHaveLength(1)
+    vi.mocked(taskRepository.getTasks).mockResolvedValueOnce([
+      createTask({ id: 42, category_id: firstCategory.id })
+    ])
+    await app.fetchCategories()
+    app.appSessionStore.setCurrentMainView('tasks')
+    expect(app.tasks.value.map((task) => task.id)).toEqual([42])
+  })
+
+  it('外部更新后刷新已展开和收起过的子任务，保留展开状态', async () => {
+    const { app, taskRepository } = setupNavigation()
+    const parentId = firstCategory.id
+    const child = createTask({ id: 10, parent_id: parentId, content: '原内容' })
+    vi.mocked(taskRepository.getSubTasks)
+      .mockResolvedValueOnce([child])
+      .mockResolvedValueOnce([{ ...child, content: '已更新' }])
+      .mockResolvedValueOnce([{ ...child, content: '再次更新' }])
+    await app.fetchCategories()
+    await app.toggleExpand(parentId)
+    await app.fetchCategories()
+    expect(app.expandedTaskIds.value.has(parentId)).toBe(true)
+    expect(app.subTasksMap.value[parentId][0].content).toBe('已更新')
+    await app.toggleExpand(parentId)
+    await app.fetchCategories()
+    expect(app.expandedTaskIds.value.has(parentId)).toBe(false)
+    await app.toggleExpand(parentId)
+    expect(app.subTasksMap.value[parentId][0].content).toBe('再次更新')
+  })
+
+  it.each(['未展开', '已展开', '已收起'])('删除撤销从数据库重新读取完整任务，%s', async (state) => {
+    const { app, taskRepository } = setupNavigation()
+    const id = firstCategory.id
+    const child = createTask({ id: 9, parent_id: id })
+    vi.mocked(taskRepository.getSubTasks).mockResolvedValue([child])
+    await app.fetchCategories()
+    if (state !== '未展开') await app.toggleExpand(id)
+    if (state === '已收起') await app.toggleExpand(id)
+    await app.deleteTask(id)
+    expect(app.tasks.value).toEqual([])
+    vi.mocked(taskRepository.getTasks).mockResolvedValueOnce([
+      createTask({ id, category_id: id, description: '备注', subtask_total: 1 })
+    ])
+    expect(await app.undoStore.runUndo()).toBe(true)
+    expect(taskRepository.restoreDeletedTask).toHaveBeenCalledWith(id)
+    expect(taskRepository.createTask).not.toHaveBeenCalled()
+    expect(app.tasks.value[0]).toMatchObject({ id, description: '备注', subtask_total: 1 })
+    expect(app.expandedTaskIds.value.has(id)).toBe(state === '已展开')
+    if (state === '已展开') expect(app.subTasksMap.value[id]).toEqual([child])
+  })
+
+  it.each(['单条', '批量'])(
+    '%s归档撤销后立即刷新原分类，跳过有未完成子任务的父任务',
+    async (mode) => {
+      const { app, taskRepository } = setupNavigation()
+      const completed = createTask({ id: 1, category_id: firstCategory.id, is_completed: true })
+      const pending = { ...completed, id: 2, subtask_total: 1, subtask_done: 0 }
+      vi.mocked(taskRepository.getTasks).mockImplementation(async () => [completed, pending])
+      vi.mocked(taskRepository.restoreArchivedTasks).mockResolvedValue(1)
+      vi.mocked(taskRepository.archiveCompletedTaskIds).mockResolvedValue(1)
+      await app.fetchCategories()
+      if (mode === '单条') await app.archiveTask(1)
+      else {
+        await app.archiveCompletedTasks()
+        expect(taskRepository.archiveCompletedTaskIds).toHaveBeenCalledWith([1])
+      }
+      expect(app.tasks.value.map((t) => t.id)).toEqual([2])
+      expect(await app.undoStore.runUndo()).toBe(true)
+      expect(taskRepository.restoreArchivedTasks).toHaveBeenCalledWith([1])
+      expect(app.tasks.value.map((t) => t.id)).toEqual([1, 2])
+    }
+  )
 })

@@ -113,6 +113,9 @@ export function registerIpcHandlers(options: RegisterIpcHandlersOptions = {}): v
   ipcMain.handle('db:delete-task', (_event, id: unknown) =>
     db.deleteTask(expectInteger(id, 'db:delete-task.request.id', { min: 1 }))
   )
+  ipcMain.handle('db:restore-deleted-task', (_event, id: unknown) =>
+    db.restoreDeletedTask(expectInteger(id, 'db:restore-deleted-task.request.id', { min: 1 }))
+  )
   ipcMain.handle('db:toggle-task', (_event, id: unknown) =>
     db.toggleTaskComplete(expectInteger(id, 'db:toggle-task.request.id', { min: 1 }))
   )

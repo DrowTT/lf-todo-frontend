@@ -23,7 +23,10 @@ import type {
   TaskUpdate
 } from '../../shared/types/models'
 
+const RECOVERED_INBOX_NAME = '旧暂存区'
+
 let db: Database.Database | null = null
+let lastDeletedTasks: Task[] = []
 let stmts: Record<string, Database.Statement> | null = null
 
 interface Migration {
@@ -210,6 +213,19 @@ const migrations: Migration[] = [
       ALTER TABLE tasks ADD COLUMN description TEXT;
       ALTER TABLE archived_tasks ADD COLUMN description TEXT;
     `
+  },
+  {
+    version: 14,
+    description: '修复旧任务中不完整的截止日期',
+    up: ['tasks', 'archived_tasks']
+      .map(
+        (table) => `
+          UPDATE ${table}
+          SET due_precision = CASE WHEN due_at IS NULL THEN NULL ELSE 'datetime' END
+          WHERE (due_at IS NULL) != (due_precision IS NULL)
+        `
+      )
+      .join(';')
   }
 ]
 
@@ -290,9 +306,6 @@ export function initDatabaseAtPath(dbPath: string): void {
     clearCategories: db.prepare('DELETE FROM categories'),
     updateCategoryOrderIndex: db.prepare(
       'UPDATE categories SET order_index = ? WHERE id = ? AND is_system = 0'
-    ),
-    findCategoryByName: db.prepare(
-      'SELECT * FROM categories WHERE LOWER(TRIM(name)) = ? ORDER BY id LIMIT 1'
     ),
     getTasksByCategory: db.prepare(`
       SELECT
@@ -512,6 +525,7 @@ export function initDatabaseAtPath(dbPath: string): void {
     `)
   }
 
+  runTransaction(recoverLegacyTasks)
   console.log('database initialized:', dbPath)
 }
 
@@ -525,6 +539,7 @@ export function runTransaction<T>(callback: () => T): T {
 
 export function closeDatabase(): void {
   if (db) {
+    lastDeletedTasks = []
     db.close()
     db = null
     stmts = null
@@ -693,13 +708,13 @@ function normalizeImportedCategories(categories: BackupCategoryRecord[]): Backup
 function assertTaskRelations<T extends BackupTaskRecord | BackupArchivedTaskRecord>(
   records: T[],
   categoryIds: Set<number>,
-  label: string
+  label: 'tasks' | 'archivedTasks'
 ): void {
   assertUniqueIds(records, label)
   const recordsById = new Map(records.map((record) => [record.id, record]))
 
   for (const record of records) {
-    if (!categoryIds.has(record.category_id)) {
+    if (label === 'tasks' && !categoryIds.has(record.category_id)) {
       throw new Error(
         `${label} contains task ${record.id} with unknown category ${record.category_id}`
       )
@@ -787,7 +802,7 @@ function insertTaskSnapshot(task: BackupTaskRecord): void {
     task.id,
     task.content,
     task.description,
-    task.is_completed,
+    task.is_completed ? 1 : 0,
     task.category_id,
     task.order_index,
     task.created_at,
@@ -805,7 +820,7 @@ function insertArchivedTaskSnapshot(task: BackupArchivedTaskRecord): void {
     task.id,
     task.content,
     task.description,
-    task.is_completed,
+    task.is_completed ? 1 : 0,
     task.category_id,
     task.order_index,
     task.created_at,
@@ -820,7 +835,10 @@ function insertArchivedTaskSnapshot(task: BackupArchivedTaskRecord): void {
   )
 }
 
-function resolveMergedCategoryIds(categories: BackupCategoryRecord[]): {
+function resolveMergedCategoryIds(
+  categories: BackupCategoryRecord[],
+  tasks: BackupTaskRecord[]
+): {
   categoryIdMap: Map<number, number>
   createdCount: number
 } {
@@ -836,20 +854,20 @@ function resolveMergedCategoryIds(categories: BackupCategoryRecord[]): {
   let createdCount = 0
 
   for (const category of categories) {
-    const normalizedName = normalizeCategoryName(category.name)
-
-    if (category.is_system || normalizedName === normalizeCategoryName(SYSTEM_CATEGORY_NAME)) {
+    if (category.is_system && !tasks.some((task) => task.category_id === category.id)) {
       categoryIdMap.set(category.id, systemCategory.id)
       continue
     }
 
+    const name = category.is_system ? RECOVERED_INBOX_NAME : category.name
+    const normalizedName = normalizeCategoryName(name)
     const matchedCategory = existingByName.get(normalizedName)
     if (matchedCategory) {
       categoryIdMap.set(category.id, matchedCategory.id)
       continue
     }
 
-    const createdCategory = createCategory(category.name)
+    const createdCategory = createCategory(name)
     existingByName.set(normalizedName, createdCategory)
     categoryIdMap.set(category.id, createdCategory.id)
     createdCount += 1
@@ -872,17 +890,29 @@ function getNextMergedTaskId(): number {
   return Math.max(activeMaxRow.max_id as number, archivedMaxRow.max_id as number) + 1
 }
 
-function createMergedRootOrderIndexAllocator(): () => number {
-  const row = getDb()
-    .prepare('SELECT MIN(order_index) AS min_order_index FROM tasks WHERE parent_id IS NULL')
-    .get() as Record<string, unknown>
-  let nextOrderIndex =
-    (typeof row.min_order_index === 'number' ? (row.min_order_index as number) : 1) - 1
+function createMergedRootOrderIndexAllocator(
+  tasks: BackupTaskRecord[],
+  categoryIdMap: Map<number, number>
+) {
+  const remaining = new Map<number, number>()
+  for (const task of tasks) {
+    if (task.parent_id !== null) continue
+    const categoryId = categoryIdMap.get(task.category_id)!
+    remaining.set(categoryId, (remaining.get(categoryId) ?? 0) + 1)
+  }
 
-  return () => {
-    const current = nextOrderIndex
-    nextOrderIndex -= 1
-    return current
+  // 根任务按降序展示，先给原列表末尾留出导入记录的位置。
+  const shift = getDb().prepare(
+    'UPDATE tasks SET order_index = order_index + ? WHERE category_id = ? AND parent_id IS NULL'
+  )
+  for (const [categoryId, count] of remaining) {
+    shift.run(count, categoryId)
+  }
+
+  return (categoryId: number) => {
+    const index = remaining.get(categoryId)! - 1
+    remaining.set(categoryId, index)
+    return index
   }
 }
 
@@ -1057,31 +1087,44 @@ function isValidRestorableCategoryName(name: string | null | undefined): name is
   return normalizeCategoryName(trimmed) !== normalizeCategoryName(SYSTEM_CATEGORY_NAME)
 }
 
+function findOrCreateVisibleCategory(name: string): Category {
+  const key = normalizeCategoryName(name)
+  const existing = getAllCategories().find(
+    (category) => !category.is_system && normalizeCategoryName(category.name) === key
+  )
+  return existing ?? createCategory(name)
+}
+
+function recoverLegacyTasks(): void {
+  const system = getSystemCategory()
+  if (
+    !system ||
+    !getDb().prepare('SELECT 1 FROM tasks WHERE category_id = ? LIMIT 1').get(system.id)
+  ) {
+    return
+  }
+
+  const target = findOrCreateVisibleCategory(RECOVERED_INBOX_NAME)
+  getDb()
+    .prepare('UPDATE tasks SET category_id = ? WHERE category_id = ?')
+    .run(target.id, system.id)
+}
+
 function resolveRestoreCategoryId(row: Record<string, unknown>): number {
-  const originalCategoryId = row.category_id as number
-  const originalCategory = getCategoryById(originalCategoryId)
-  if (originalCategory) {
-    return originalCategory.id
+  const original = getCategoryById(row.category_id as number)
+  if (original && !original.is_system) {
+    return original.id
   }
 
-  const archivedCategoryName =
+  const name =
     typeof row.archived_category_name === 'string' ? row.archived_category_name.trim() : ''
-
-  if (archivedCategoryName) {
-    const matched = getStmts().findCategoryByName.get(
-      normalizeCategoryName(archivedCategoryName)
-    ) as Record<string, unknown> | undefined
-
-    if (matched) {
-      return mapCategory(matched).id
-    }
-
-    if (isValidRestorableCategoryName(archivedCategoryName)) {
-      return createCategory(archivedCategoryName).id
-    }
+  if (isValidRestorableCategoryName(name)) {
+    return findOrCreateVisibleCategory(name).id
   }
 
-  return getSystemCategory()?.id ?? getAllCategories()[0]?.id ?? createCategory('恢复任务').id
+  return findOrCreateVisibleCategory(
+    name === SYSTEM_CATEGORY_NAME ? RECOVERED_INBOX_NAME : '恢复任务'
+  ).id
 }
 
 function restoreArchivedTaskTree(parentId: number, restoredAt: number): void {
@@ -1271,6 +1314,9 @@ export function createSubTask(content: string, parentId: number): Task {
 }
 
 export function createTask(input: TaskCreateInput): Task {
+  if (getCategoryById(input.categoryId)?.is_system) {
+    throw new Error('待办只支持自定义分类')
+  }
   const info = getStmts().createTask.run(
     input.content,
     input.categoryId,
@@ -1338,9 +1384,7 @@ export function moveTaskToCategory(id: number, targetCategoryId: number): void {
     throw new Error(`Task ${id} is not a root task`)
   }
 
-  if (!getCategoryById(targetCategoryId)) {
-    throw new Error(`Category ${targetCategoryId} does not exist`)
-  }
+  ensureCategoryMutable(targetCategoryId)
 
   const currentCategoryId = sourceTask.category_id as number
   if (currentCategoryId === targetCategoryId) {
@@ -1356,7 +1400,28 @@ export function moveTaskToCategory(id: number, targetCategoryId: number): void {
 }
 
 export function deleteTask(id: number): void {
-  getStmts().deleteTask.run(id)
+  // 撤销只保留最近一次删除。直接读取库中的完整记录，避免依赖展开状态和界面缓存。
+  lastDeletedTasks = runTransaction(() => {
+    const rows = mapRows(getTaskRows(id))
+    if (rows[0]?.id !== id) throw new Error('待办已不存在')
+    getStmts().deleteTask.run(id)
+    return rows
+  })
+}
+
+export function restoreDeletedTask(id: number): void {
+  const root = lastDeletedTasks[0]
+  if (root?.id !== id) throw new Error('删除记录已失效')
+
+  runTransaction(() => {
+    if (root.parent_id !== null && getTaskById(root.parent_id)?.category_id !== root.category_id) {
+      throw new Error('父任务已移动或不存在')
+    }
+    for (const row of lastDeletedTasks) {
+      insertTaskSnapshot(row)
+    }
+  })
+  lastDeletedTasks = []
 }
 
 export function toggleTaskComplete(id: number): void {
@@ -1636,7 +1701,7 @@ export function exportAllData(): BackupDataPayload {
 
 export function importAllData(payload: BackupDataPayload): BackupImportSummary {
   const categories = normalizeImportedCategories(payload.categories)
-  const categoryIds = new Set(categories.map((category) => category.id))
+  const categoryIds = new Set(payload.categories.map((category) => category.id))
   const tasks = sortTaskSnapshots(payload.tasks)
   const archivedTasks = sortTaskSnapshots(payload.archivedTasks)
 
@@ -1665,10 +1730,15 @@ export function importAllData(payload: BackupDataPayload): BackupImportSummary {
       insertTaskSnapshot(task)
     }
 
+    // 原分类已删除的归档只保留名称快照，避免将来被同编号的新分类接收。
+    const systemId = getSystemCategory()!.id
     for (const task of archivedTasks) {
-      insertArchivedTaskSnapshot(task)
+      insertArchivedTaskSnapshot(
+        categoryIds.has(task.category_id) ? task : { ...task, category_id: systemId }
+      )
     }
 
+    recoverLegacyTasks()
     syncTaskAutoincrementSequence(
       Math.max(1, ...tasks.map((task) => task.id + 1), ...archivedTasks.map((task) => task.id + 1))
     )
@@ -1679,8 +1749,9 @@ export function importAllData(payload: BackupDataPayload): BackupImportSummary {
     }
   })()
 
+  lastDeletedTasks = []
   return {
-    categories: categories.length,
+    categories: getAllCategories().length,
     tasks: tasks.length,
     archivedTasks: archivedTasks.length
   }
@@ -1688,7 +1759,7 @@ export function importAllData(payload: BackupDataPayload): BackupImportSummary {
 
 export function mergeImportData(payload: BackupDataPayload): BackupImportSummary {
   const categories = normalizeImportedCategories(payload.categories)
-  const categoryIds = new Set(categories.map((category) => category.id))
+  const categoryIds = new Set(payload.categories.map((category) => category.id))
   const tasks = sortTaskSnapshotsForMerge(payload.tasks)
   const archivedTasks = sortTaskSnapshots(payload.archivedTasks)
 
@@ -1699,11 +1770,12 @@ export function mergeImportData(payload: BackupDataPayload): BackupImportSummary
   let createdCategoryCount = 0
 
   getDb().transaction(() => {
-    const { categoryIdMap, createdCount } = resolveMergedCategoryIds(categories)
+    const { categoryIdMap, createdCount } = resolveMergedCategoryIds(categories, tasks)
     createdCategoryCount = createdCount
 
+    const systemId = getSystemCategory()!.id
     let nextTaskId = getNextMergedTaskId()
-    const allocateRootOrderIndex = createMergedRootOrderIndexAllocator()
+    const allocateRootOrderIndex = createMergedRootOrderIndexAllocator(tasks, categoryIdMap)
     const mergedTaskIds = new Map<number, number>()
 
     for (const task of tasks) {
@@ -1727,18 +1799,15 @@ export function mergeImportData(payload: BackupDataPayload): BackupImportSummary
         id: mergedId,
         category_id: mappedCategoryId,
         parent_id: mappedParentId,
-        order_index: task.parent_id === null ? allocateRootOrderIndex() : task.order_index
+        order_index:
+          task.parent_id === null ? allocateRootOrderIndex(mappedCategoryId) : task.order_index
       })
       mergedTaskIds.set(task.id, mergedId)
     }
 
     const mergedArchivedTaskIds = new Map<number, number>()
-
     for (const task of archivedTasks) {
-      const mappedCategoryId = categoryIdMap.get(task.category_id)
-      if (!mappedCategoryId) {
-        throw new Error(`Missing mapped category for archived task ${task.id}`)
-      }
+      const mappedCategoryId = categoryIdMap.get(task.category_id) ?? systemId
 
       const mappedParentId =
         task.parent_id === null ? null : (mergedArchivedTaskIds.get(task.parent_id) ?? null)
@@ -1767,6 +1836,7 @@ export function mergeImportData(payload: BackupDataPayload): BackupImportSummary
     }
   })()
 
+  lastDeletedTasks = []
   return {
     categories: createdCategoryCount,
     tasks: tasks.length,

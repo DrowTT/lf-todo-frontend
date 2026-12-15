@@ -35,6 +35,9 @@ export function createElectronTaskRepository(api: Window['api']): TaskRepository
     async deleteTask(id) {
       await api.db.deleteTask(id)
     },
+    async restoreDeletedTask(id) {
+      await api.db.restoreDeletedTask(id)
+    },
     async setTaskCompleted(id, completed) {
       await api.db.setTaskCompleted(id, completed)
     },

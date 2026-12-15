@@ -324,7 +324,7 @@ export function parseMoveTaskToCategoryRequest(
   }
 }
 
-function parseTaskDueStateRecord(
+export function parseTaskDueStateRecord(
   record: Record<string, unknown>,
   label: string,
   options: {

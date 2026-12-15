@@ -58,6 +58,7 @@ interface API {
     updateTask: (id: number, updates: TaskUpdate) => Promise<void>
     moveTaskToCategory: (id: number, targetCategoryId: number) => Promise<void>
     deleteTask: (id: number) => Promise<void>
+    restoreDeletedTask: (id: number) => Promise<void>
     toggleTaskComplete: (id: number) => Promise<void>
     setTaskCompleted: (id: number, completed: boolean) => Promise<void>
     getPendingTaskCounts: () => Promise<Record<number, number>>

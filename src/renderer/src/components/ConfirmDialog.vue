@@ -43,10 +43,15 @@ watch(
         v-if="visible"
         class="dialog-wrapper"
         @click.self="handleCancel"
-        @keydown.enter.stop.prevent="handleConfirm"
         @keydown.escape.stop.prevent="handleCancel"
       >
-        <div ref="contentRef" class="dialog-content" tabindex="-1" @click.stop>
+        <div
+          ref="contentRef"
+          class="dialog-content"
+          tabindex="-1"
+          @click.stop
+          @keydown.enter.self.stop.prevent="handleConfirm"
+        >
           <p class="dialog-message">{{ message }}</p>
           <div class="dialog-actions">
             <button class="dialog-btn dialog-btn--cancel" @click="handleCancel">取消</button>

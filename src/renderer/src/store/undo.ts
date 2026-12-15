@@ -66,8 +66,12 @@ export const useUndoStore = defineStore('undo', () => {
 
     try {
       const result = await entry.undo()
+      if (result === false) {
+        runtime.toast.show('无法撤销，原数据已发生变化')
+        return false
+      }
       runtime.toast.show('已撤销刚才的操作', 'success')
-      return result !== false
+      return true
     } catch (error) {
       console.error('[undoStore] undo failed', error)
       runtime.toast.show('撤销失败，请重试')

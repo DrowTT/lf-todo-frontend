@@ -5,7 +5,7 @@ import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import * as db from './db/database'
 import { buildBackupEnvelope } from '../shared/contracts/backup'
-import { parseTaskUpdate } from '../shared/contracts/db'
+import { parseTaskDueStateRecord, parseTaskUpdate } from '../shared/contracts/db'
 import {
   expectArray,
   expectBoolean,
@@ -154,25 +154,6 @@ function parseBridgeMethod(value: unknown, label: string): BridgeMethod {
   throw new Error(`${label} is not supported`)
 }
 
-function parseTaskDuePrecision(value: unknown, label: string): TaskDuePrecision {
-  if (value === 'date' || value === 'datetime') {
-    return value
-  }
-
-  throw new Error(`${label} must be date or datetime`)
-}
-
-function parseOptionalDuePrecision(
-  value: unknown,
-  label: string
-): TaskDuePrecision | null | undefined {
-  if (value === undefined || value === null) {
-    return value
-  }
-
-  return parseTaskDuePrecision(value, label)
-}
-
 function parseOptionalInteger(
   value: unknown,
   label: string,
@@ -300,8 +281,10 @@ function parseBatchOperation(value: unknown, label: string): BatchOperation {
           maxLength: 64
         }),
         priority: parseOptionalTaskPriority(record.priority, `${label}.priority`),
-        due_at: parseNullableInteger(record.due_at, `${label}.due_at`, { min: 0 }),
-        due_precision: parseOptionalDuePrecision(record.due_precision, `${label}.due_precision`)
+        ...parseTaskDueStateRecord(record, label, {
+          dueAtKey: 'due_at',
+          duePrecisionKey: 'due_precision'
+        })
       }
     case 'update_task':
       return {
@@ -565,6 +548,9 @@ function previewOperation(operation: BatchOperation, index: number): OperationPr
         throw new Error('需要提供分类 ID 或分类名称')
       }
 
+      if (typeof categoryTarget === 'number' && db.getCategoryById(categoryTarget)?.is_system) {
+        throw new Error('待办只支持自定义分类')
+      }
       const categoryLabel =
         typeof categoryTarget === 'number' ? `分类 #${categoryTarget}` : categoryTarget
       return {
@@ -612,6 +598,9 @@ function previewOperation(operation: BatchOperation, index: number): OperationPr
               categoryName: operation.targetCategoryName,
               createIfMissing: false
             })
+      if (typeof targetCategoryId === 'number' && db.getCategoryById(targetCategoryId)?.is_system) {
+        throw new Error('待办只支持自定义分类')
+      }
       return {
         index,
         type: operation.type,
@@ -687,6 +676,7 @@ function applyOperation(operation: BatchOperation, index: number): OperationResu
     }
     case 'update_task':
       db.updateTask(operation.id, operation.updates)
+      if (operation.updates.is_completed === true) db.batchCompleteSubTasks(operation.id)
       return {
         ...preview,
         status: 'applied',
@@ -694,6 +684,7 @@ function applyOperation(operation: BatchOperation, index: number): OperationResu
       }
     case 'complete_task':
       db.setTaskCompleted(operation.id, operation.completed ?? true)
+      if (operation.completed !== false) db.batchCompleteSubTasks(operation.id)
       return {
         ...preview,
         status: 'applied',
@@ -784,13 +775,13 @@ function getContext(bridgeOptions: BridgeOptions): Record<string, unknown> {
     backupDir: join(bridgeOptions.userDataPath, 'codex-backups'),
     bridgePath: bridgeFilePath,
     pid: process.pid,
-    categoryCount: db.getAllCategories().length,
+    categoryCount: db.getAllCategories().filter((category) => !category.is_system).length,
     activeRootTaskCount: db.getAllTasks().length,
     archivedRootTaskCount: db.getArchivedTaskGroups().length
   }
 }
 
-async function handleBridgeMethod(
+export async function handleBridgeMethod(
   method: BridgeMethod,
   params: unknown,
   bridgeOptions: BridgeOptions
@@ -799,7 +790,7 @@ async function handleBridgeMethod(
     case 'getContext':
       return getContext(bridgeOptions)
     case 'listCategories':
-      return db.getAllCategories()
+      return db.getAllCategories().filter((category) => !category.is_system)
     case 'listTasks':
       return listTasks(parseListTasksFilter(params))
     case 'searchTasks':

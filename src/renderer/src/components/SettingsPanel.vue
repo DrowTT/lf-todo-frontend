@@ -282,7 +282,6 @@ async function handleImportData() {
   if (result.status !== 'success') return
 
   await app.fetchCategories()
-  await app.fetchCurrentTaskPane()
 }
 
 async function handleMergeData() {
@@ -297,7 +296,6 @@ async function handleMergeData() {
   if (result.status !== 'success') return
 
   await app.fetchCategories()
-  await app.fetchCurrentTaskPane()
 }
 
 async function handleCheckUpdate() {

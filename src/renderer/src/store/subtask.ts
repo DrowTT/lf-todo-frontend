@@ -32,13 +32,6 @@ export interface ParentTaskSnapshot {
   hadPendingCount: boolean
 }
 
-export interface DeletedSubTaskSnapshot {
-  task: Task
-  parentId: number
-  index: number
-  parentSnapshot: ParentTaskSnapshot | null
-}
-
 function loadExpandedIds(scopeKey: ExpandedScopeKey): Set<number> {
   return new Set(readStoredJson<number[]>(expandedKey(scopeKey), []))
 }
@@ -164,6 +157,7 @@ export const useSubTaskStore = defineStore('subTask', () => {
 
   function loadExpandedForScope(scopeKey: ExpandedScopeKey) {
     latestSubTaskFetchRequestId++
+    subTasksMap.value = {}
     expandedTaskIds.value = loadExpandedIds(scopeKey)
   }
 
@@ -352,14 +346,7 @@ export const useSubTaskStore = defineStore('subTask', () => {
 
     const previousList = list.slice()
     const parentSnapshot = captureParentTaskState(parentId)
-    const snapshot: DeletedSubTaskSnapshot = {
-      task: { ...subTask },
-      parentId,
-      index: list.findIndex((task) => task.id === id),
-      parentSnapshot
-    }
-
-    const success = await runSubTaskAction({
+    return runSubTaskAction({
       key: buildPendingOperationKey(SUBTASK_OPERATION_TYPES.delete, id),
       type: SUBTASK_OPERATION_TYPES.delete,
       entityId: id,
@@ -375,30 +362,6 @@ export const useSubTaskStore = defineStore('subTask', () => {
       errorMessage: '删除子任务失败，请重试',
       logPrefix: '[subTaskStore] deleteSubTask failed'
     })
-
-    return success ? snapshot : false
-  }
-
-  async function restoreDeletedSubTask(snapshot: DeletedSubTaskSnapshot) {
-    const created = await taskRepository.createSubTask(snapshot.task.content, snapshot.parentId)
-
-    if (snapshot.task.is_completed) {
-      await taskRepository.setTaskCompleted(created.id, true)
-    }
-
-    const restoredTask: Task = {
-      ...created,
-      is_completed: snapshot.task.is_completed
-    }
-
-    const currentList = subTasksMap.value[snapshot.parentId] ?? []
-    const nextList = currentList.slice()
-    nextList.splice(Math.max(0, snapshot.index), 0, restoredTask)
-    subTasksMap.value[snapshot.parentId] = nextList
-    syncParentTaskStats(snapshot.parentId)
-    restoreParentTaskState(snapshot.parentId, snapshot.parentSnapshot)
-
-    return restoredTask
   }
 
   async function updateSubTaskContent(id: number, parentId: number, content: string) {
@@ -470,23 +433,6 @@ export const useSubTaskStore = defineStore('subTask', () => {
     persistExpanded(scopeKey)
   }
 
-  function restoreTaskBundle(
-    parentId: number,
-    scopeKey: ExpandedScopeKey,
-    subTasks: Task[],
-    wasExpanded: boolean
-  ) {
-    subTasksMap.value[parentId] = subTasks
-    if (wasExpanded) {
-      setExpanded(parentId, scopeKey, true)
-      return
-    }
-
-    if (expandedTaskIds.value.has(parentId)) {
-      setExpanded(parentId, scopeKey, false)
-    }
-  }
-
   return {
     subTasksMap,
     expandedTaskIds,
@@ -503,12 +449,10 @@ export const useSubTaskStore = defineStore('subTask', () => {
     addSubTask,
     toggleSubTask,
     deleteSubTask,
-    restoreDeletedSubTask,
     updateSubTaskContent,
     reorderSubTasks,
     removeTask,
     removeCompletedTasks,
-    restoreTaskBundle,
     isCreatingSubTask,
     isSubTaskDeleting,
     isSubTaskSaving,

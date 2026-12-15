@@ -9,7 +9,7 @@ import { FOCUS_SEARCH_EVENT } from '../composables/useHotkeys'
 import { useContextMenu } from '../composables/useContextMenu'
 import { useTaskMoveDrag } from '../composables/useTaskMoveDrag'
 import { useGlobalSearchStore } from '../store/globalSearch'
-import { useTaskStore } from '../store/task'
+import { isArchivable, useTaskStore } from '../store/task'
 import type { Task } from '../../../shared/types/models'
 import ArchiveView from './ArchiveView.vue'
 import TaskMoveContextMenu from './TaskMoveContextMenu.vue'
@@ -47,7 +47,7 @@ const canDragSortTasks = computed(() => !hasActiveSearch.value)
 const currentPendingCount = computed(
   () => tasks.value.filter((task) => !task.is_completed && task.parent_id === null).length
 )
-const completedCount = computed(() => tasks.value.filter((task) => task.is_completed).length)
+const completedCount = computed(() => tasks.value.filter(isArchivable).length)
 const filteredTasks = computed(() => {
   if (!normalizedSearchQuery.value) {
     return tasks.value

@@ -72,6 +72,7 @@ export function createTaskRepository(overrides: Partial<TaskRepository> = {}): T
     updateTask: vi.fn().mockResolvedValue(undefined),
     moveTaskToCategory: vi.fn().mockResolvedValue(undefined),
     deleteTask: vi.fn().mockResolvedValue(undefined),
+    restoreDeletedTask: vi.fn().mockResolvedValue(undefined),
     setTaskCompleted: vi.fn().mockResolvedValue(undefined),
     getPendingTaskCounts: vi.fn().mockResolvedValue({}),
     archiveCompletedTasks: vi.fn().mockResolvedValue(0),

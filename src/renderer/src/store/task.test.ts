@@ -61,7 +61,7 @@ describe('task store 自动化主链', () => {
 
   it('分类批量归档时只移除当前分类中的已完成根任务', async () => {
     const taskRepository = createTaskRepository({
-      archiveCompletedTasks: vi.fn().mockResolvedValue(2)
+      archiveCompletedTaskIds: vi.fn().mockResolvedValue(2)
     })
     installTestRuntime({ taskRepository })
 
@@ -76,7 +76,7 @@ describe('task store 自动化主链', () => {
     const result = await store.archiveCompletedTasks(1)
 
     expect(result).toEqual({ categoryId: 1, taskIds: [1, 2] })
-    expect(taskRepository.archiveCompletedTasks).toHaveBeenCalledWith(1)
+    expect(taskRepository.archiveCompletedTaskIds).toHaveBeenCalledWith([1, 2])
     expect(store.tasks.map((task) => task.id)).toEqual([3, 4])
   })
 })

@@ -27,7 +27,6 @@ export function useAppFacade() {
   const globalSearchStore = useGlobalSearchStore()
   const subTaskStore = useSubTaskStore()
   const undoStore = useUndoStore()
-  let latestTaskRequestId = 0
 
   const { currentMainView, selectedTaskView } = storeToRefs(appSessionStore)
   const { categories, customCategories } = storeToRefs(categoryStore)
@@ -114,9 +113,7 @@ export function useAppFacade() {
     await taskStore.initPendingCounts()
     reconcileCategoryTaskViewAfterCategoryLoad()
 
-    if (currentMainView.value === 'tasks') {
-      await fetchCurrentTaskPane()
-    }
+    await fetchCurrentTaskPane()
   }
 
   async function addCategory(name: string) {
@@ -170,16 +167,8 @@ export function useAppFacade() {
   }
 
   async function fetchTasks(categoryId: number) {
-    const requestId = ++latestTaskRequestId
-    await taskStore.fetchTasks(categoryId)
-
-    if (
-      requestId !== latestTaskRequestId ||
-      currentMainView.value !== 'tasks' ||
-      activeTaskCategoryId.value !== categoryId
-    ) {
-      return
-    }
+    const loaded = await taskStore.fetchTasks(categoryId)
+    if (!loaded || activeTaskCategoryId.value !== categoryId) return
 
     subTaskStore.loadExpandedForScope(categoryId)
     await subTaskStore.fetchExpandedSubTasks(subTaskStore.expandedTaskIds)
@@ -213,16 +202,22 @@ export function useAppFacade() {
     const categoryId = activeTaskCategoryId.value
     if (categoryId === null) return false
 
+    const wasExpanded = expandedTaskIds.value.has(id)
     const deleted = await taskStore.deleteTask(id)
     if (!deleted) return false
 
     subTaskStore.removeTask(id, categoryId)
 
     registerUndo('任务已删除', async () => {
-      if (!(await ensureTaskTargetReady(categoryId))) return false
-      await taskStore.restoreDeletedTask(deleted, {
-        viewScopeKey: categoryId
-      })
+      await taskStore.restoreDeletedTask(id)
+      if (!(await selectCategory(categoryId))) return false
+      if (
+        wasExpanded &&
+        activeTaskCategoryId.value === categoryId &&
+        !expandedTaskIds.value.has(id)
+      ) {
+        await subTaskStore.toggleExpand(id, categoryId)
+      }
       return true
     })
 
@@ -232,6 +227,19 @@ export function useAppFacade() {
   async function updateTaskContent(id: number, content: string) {
     if (!isCurrentActiveTaskView()) return false
     return await taskStore.updateTaskContent(id, content)
+  }
+
+  async function undoArchive(ids: number[], categoryId: number) {
+    const count = await archiveStore.restoreTasks(ids)
+    await categoryStore.fetchCategories()
+    await taskStore.initPendingCounts()
+    if (categoryStore.findCustomCategory(categoryId)) {
+      await selectCategory(categoryId)
+    } else {
+      reconcileCategoryTaskViewAfterCategoryLoad()
+      await fetchCurrentTaskPane()
+    }
+    return count === ids.length
   }
 
   async function archiveCompletedTasks() {
@@ -247,13 +255,9 @@ export function useAppFacade() {
 
     subTaskStore.removeCompletedTasks(archived.taskIds, categoryId)
 
-    registerUndo(`已归档 ${archived.taskIds.length} 个已完成任务`, async () => {
-      await archiveStore.restoreTasks(archived.taskIds)
-      await categoryStore.fetchCategories()
-      await taskStore.initPendingCounts()
-      await ensureTaskTargetReady(categoryId)
-      return true
-    })
+    registerUndo(`已归档 ${archived.taskIds.length} 个已完成任务`, () =>
+      undoArchive(archived.taskIds, categoryId)
+    )
 
     return archived
   }
@@ -271,13 +275,7 @@ export function useAppFacade() {
 
     subTaskStore.removeTask(id, categoryId)
 
-    registerUndo('任务已归档', async () => {
-      await archiveStore.restoreTasks([id])
-      await categoryStore.fetchCategories()
-      await taskStore.initPendingCounts()
-      await ensureTaskTargetReady(categoryId)
-      return true
-    })
+    registerUndo('任务已归档', () => undoArchive([id], categoryId))
 
     return archived
   }
@@ -349,9 +347,8 @@ export function useAppFacade() {
     if (!deleted) return false
 
     registerUndo('子任务已删除', async () => {
-      if (!(await ensureTaskTargetReady(categoryId))) return false
-      await subTaskStore.restoreDeletedSubTask(deleted)
-      return true
+      await taskStore.restoreDeletedTask(id)
+      return await selectCategory(categoryId)
     })
 
     return deleted
