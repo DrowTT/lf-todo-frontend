@@ -9,6 +9,7 @@ import {
   screen,
   globalShortcut,
   nativeImage,
+  nativeTheme,
   Notification
 } from 'electron'
 import type { Display, Rectangle } from 'electron'
@@ -32,6 +33,7 @@ import {
   parseNotifyPomodoroCompletedRequest,
   parseSetAutoCleanupRequest,
   parseSetPomodoroFocusDurationRequest,
+  parseSetThemeModeRequest,
   parseSetWindowOpacityRequest
 } from '../shared/contracts/settings'
 import { expectInteger } from '../shared/contracts/utils'
@@ -41,6 +43,7 @@ import {
   normalizePomodoroDurationSeconds
 } from '../shared/constants/pomodoro'
 import { MIN_MAIN_WINDOW_WIDTH } from '../shared/constants/layout'
+import { DEFAULT_THEME_MODE, isThemeMode, type ThemeMode } from '../shared/constants/theme'
 import { DEFAULT_WINDOW_OPACITY, normalizeWindowOpacity } from '../shared/constants/windowOpacity'
 import type {
   BackupDataPayload,
@@ -111,6 +114,7 @@ interface StoreType {
   }
   alwaysOnTop: boolean
   windowOpacity: number
+  themeMode: ThemeMode
   autoLaunch: boolean
   closeToTray: boolean
   autoCleanup: AutoCleanupConfig
@@ -295,6 +299,10 @@ function hideQuickAddWindow(): void {
 }
 
 function loadRendererEntry(win: BrowserWindow, mode: 'main' | 'quick-add'): void {
+  win.webContents.on('did-finish-load', () => {
+    win.webContents.send('settings:theme-mode-changed', nativeTheme.themeSource)
+  })
+
   if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
     const url = new URL(process.env['ELECTRON_RENDERER_URL'])
 
@@ -363,7 +371,7 @@ function createQuickAddWindow(): BrowserWindow {
     skipTaskbar: true,
     alwaysOnTop: true,
     autoHideMenuBar: true,
-    backgroundColor: '#f7f7f8',
+    backgroundColor: getQuickAddBackground(),
     icon: resolveRuntimeAsset('icon.png'),
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
@@ -1090,6 +1098,15 @@ async function applyBackupFromDialog(
   }
 }
 
+function getQuickAddBackground(): string {
+  return nativeTheme.shouldUseDarkColors ? '#16171a' : '#f6f6f8'
+}
+
+function getStoredThemeMode(): ThemeMode {
+  const mode = store.get('themeMode', DEFAULT_THEME_MODE)
+  return isThemeMode(mode) ? mode : DEFAULT_THEME_MODE
+}
+
 function getStoredWindowOpacity(): number {
   const opacity = store.get('windowOpacity', DEFAULT_WINDOW_OPACITY)
   return isFiniteNumber(opacity) ? normalizeWindowOpacity(opacity) : DEFAULT_WINDOW_OPACITY
@@ -1109,6 +1126,7 @@ function registerSettingsHandlers(): void {
       autoLaunch,
       closeToTray: store.get('closeToTray', true),
       windowOpacity: getStoredWindowOpacity(),
+      themeMode: getStoredThemeMode(),
       autoCleanup: store.get('autoCleanup', { enabled: false, days: 7 }),
       // focusDurationSeconds 由持久化值恢复，用户可在设置中修改
       pomodoro
@@ -1124,6 +1142,18 @@ function registerSettingsHandlers(): void {
     const nextEnabled = parseBooleanSetting(enabled, 'settings:set-close-to-tray.request')
     store.set('closeToTray', nextEnabled)
     return nextEnabled
+  })
+
+  ipcMain.handle('settings:set-theme-mode', (event, value: unknown) => {
+    const mode = parseSetThemeModeRequest(value, 'settings:set-theme-mode.request')
+    store.set('themeMode', mode)
+    nativeTheme.themeSource = mode
+    for (const win of [mainWindow, quickAddWindow]) {
+      if (win && !win.isDestroyed() && win.webContents !== event.sender) {
+        win.webContents.send('settings:theme-mode-changed', mode)
+      }
+    }
+    return mode
   })
 
   ipcMain.handle('settings:preview-window-opacity', (event, value: unknown) => {
@@ -1596,6 +1626,12 @@ app.on('second-instance', () => {
 })
 
 app.whenReady().then(() => {
+  nativeTheme.themeSource = getStoredThemeMode()
+  nativeTheme.on('updated', () => {
+    if (quickAddWindow && !quickAddWindow.isDestroyed()) {
+      quickAddWindow.setBackgroundColor(getQuickAddBackground())
+    }
+  })
   electronApp.setAppUserModelId(APP_USER_MODEL_ID)
 
   app.on('browser-window-created', (_, window) => {

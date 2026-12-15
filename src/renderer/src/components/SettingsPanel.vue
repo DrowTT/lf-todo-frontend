@@ -20,6 +20,7 @@ import { useSettingsStore } from '../store/settings'
 import { useUpdaterStore } from '../store/updater'
 import { useAppSessionStore } from '../store/appSession'
 import { useGlobalSearchStore } from '../store/globalSearch'
+import { THEME_MODE_VALUES, type ThemeMode } from '../../../shared/constants/theme'
 import {
   DEFAULT_WINDOW_OPACITY,
   MAX_WINDOW_OPACITY,
@@ -64,6 +65,11 @@ const {
 } = storeToRefs(updaterStore)
 
 const isElectron = settingsStore.isAvailable
+const themeLabels: Record<ThemeMode, string> = {
+  system: '跟随系统',
+  light: '浅色',
+  dark: '深色'
+}
 const hotkeyActions: HotkeyAction[] = [
   'toggleComplete',
   'quickDelete',
@@ -274,7 +280,7 @@ async function handleImportData() {
   if (!isElectron || isImporting.value || isMergingImport.value || isExporting.value) return
 
   const ok = await confirm(
-    '恢复备份会清空当前所有待办、分类和归档数据，并替换为备份内容；应用设置不会恢复。确定继续吗？'
+    '恢复备份会清空当前所有待办、便签、分类和归档数据，并替换为备份内容；应用设置不会恢复。确定继续吗？'
   )
   if (!ok) return
 
@@ -288,7 +294,7 @@ async function handleMergeData() {
   if (!isElectron || isMergingImport.value || isImporting.value || isExporting.value) return
 
   const ok = await confirm(
-    '合并导入会保留当前数据；同名分类会并入现有分类，备份中的任务和归档会作为新数据加入，不会按旧 ID 覆盖，可能出现重复内容。确定继续吗？'
+    '保留当前数据。同名分类类型相同时合并，类型不同时自动改名后单独导入。待办和归档会新增，可能重复，完全相同的便签会跳过。确定继续吗？'
   )
   if (!ok) return
 
@@ -411,6 +417,23 @@ onUnmounted(() => {
               />
               <span class="toggle-switch__slider"></span>
             </label>
+          </div>
+
+          <div class="settings-item theme-mode">
+            <span id="theme-mode-label" class="settings-item__label">外观主题</span>
+            <div class="theme-mode__track" role="radiogroup" aria-labelledby="theme-mode-label">
+              <label v-for="mode in THEME_MODE_VALUES" :key="mode" class="theme-mode__option">
+                <input
+                  type="radio"
+                  name="theme-mode"
+                  :value="mode"
+                  :checked="settingsStore.themeMode === mode"
+                  :disabled="!isElectron || isLoading"
+                  @change="settingsStore.setThemeMode(mode)"
+                />
+                <span>{{ themeLabels[mode] }}</span>
+              </label>
+            </div>
           </div>
 
           <div class="settings-item window-opacity">
@@ -592,7 +615,7 @@ onUnmounted(() => {
                 恢复备份（覆盖当前数据）
               </label>
               <span class="settings-item__desc">
-                从 JSON 备份恢复数据，当前会覆盖现有待办、分类和归档内容
+                从 JSON 备份恢复数据，当前会覆盖现有待办、便签、分类和归档内容
               </span>
             </div>
             <button
@@ -612,7 +635,7 @@ onUnmounted(() => {
                 合并导入（仅新增）
               </label>
               <span class="settings-item__desc">
-                保留当前数据；同名分类会合并，备份中的任务和归档会作为新数据加入
+                同类型同名分类合并，跨类型同名分类自动改名后单独导入
               </span>
             </div>
             <button
@@ -632,7 +655,7 @@ onUnmounted(() => {
                 导出备份
               </label>
               <span class="settings-item__desc"
-                >将当前待办、分类和归档数据导出为 JSON 备份文件</span
+                >将当前待办、便签、分类和归档数据导出为 JSON 备份文件</span
               >
             </div>
             <button
@@ -854,11 +877,11 @@ onUnmounted(() => {
     }
 
     &:hover::-webkit-scrollbar-thumb {
-      background: rgba(24, 24, 27, 0.14);
+      background: var(--scrollbar-thumb);
     }
 
     &::-webkit-scrollbar-thumb:hover {
-      background: rgba(24, 24, 27, 0.28);
+      background: var(--scrollbar-thumb-hover);
     }
   }
 }
@@ -959,6 +982,65 @@ onUnmounted(() => {
 
     &:disabled {
       opacity: 0.5;
+      cursor: not-allowed;
+    }
+  }
+}
+
+.theme-mode {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+
+  &__track {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 2px;
+    padding: 3px;
+    border-radius: 10px;
+    background: var(--surface-segment-track);
+  }
+
+  &__option {
+    position: relative;
+    font-size: $font-xs;
+    white-space: nowrap;
+    text-align: center;
+
+    input {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+      cursor: pointer;
+    }
+
+    span {
+      display: block;
+      line-height: 24px;
+      border-radius: 7px;
+      color: $text-secondary;
+    }
+
+    input:hover:not(:checked, :disabled) + span {
+      color: $text-primary;
+      background: $bg-subtle;
+    }
+
+    input:checked + span {
+      color: $text-primary;
+      font-weight: 600;
+      background: var(--surface-segment-active);
+      box-shadow:
+        $shadow-sm,
+        inset 0 0 0 1px $border-subtle;
+    }
+
+    input:focus-visible + span {
+      outline: 2px solid $text-secondary;
+    }
+
+    input:disabled {
       cursor: not-allowed;
     }
   }
@@ -1078,9 +1160,9 @@ onUnmounted(() => {
       left: 2px;
       top: 2px;
       border-radius: 50%;
-      background: white;
+      background: var(--surface-switch-thumb);
       transition: transform $transition-fast;
-      box-shadow: 0 1px 4px rgba(24, 24, 27, 0.18);
+      box-shadow: 0 1px 4px rgba(var(--shadow-rgb), 0.18);
     }
   }
 
@@ -1089,6 +1171,7 @@ onUnmounted(() => {
   }
 
   input:checked + &__slider::before {
+    background: var(--accent-on-ink);
     transform: translateX(16px);
   }
 }
@@ -1107,7 +1190,7 @@ onUnmounted(() => {
   }
 
   &--active {
-    background: rgba($accent-color, 0.04);
+    background: rgba(var(--ink-rgb), 0.04);
   }
 
   &--fixed {
@@ -1323,7 +1406,7 @@ onUnmounted(() => {
     transition: all $transition-fast;
 
     &:hover {
-      background: rgba($accent-color, 0.06);
+      background: rgba(var(--ink-rgb), 0.06);
       color: $text-primary;
     }
 
@@ -1333,7 +1416,7 @@ onUnmounted(() => {
       font-weight: 600;
 
       &:hover {
-        background: rgba($accent-color, 0.12);
+        background: rgba(var(--ink-rgb), 0.12);
       }
     }
   }
@@ -1524,12 +1607,12 @@ onUnmounted(() => {
     &--primary {
       background: $accent-color;
       border-color: $accent-color;
-      color: white;
+      color: var(--accent-on-ink);
 
       &:hover:not(:disabled) {
         background: $accent-hover;
         border-color: $accent-hover;
-        color: white;
+        color: var(--accent-on-ink);
       }
     }
   }
@@ -1539,7 +1622,7 @@ onUnmounted(() => {
     height: 4px;
     margin-top: $spacing-sm;
     border-radius: 999px;
-    background: rgba(24, 24, 27, 0.08);
+    background: rgba(var(--ink-rgb), 0.08);
     overflow: hidden;
   }
 

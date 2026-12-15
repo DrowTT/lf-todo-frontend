@@ -59,12 +59,12 @@ function handleClick() {
 @use '../styles/variables' as *;
 
 .priority-trigger {
-  --priority-text: rgba(196, 125, 43, 0.9);
-  --priority-ring: rgba(196, 125, 43, 0.82);
-  --priority-fill: rgba(196, 125, 43, 0.07);
-  --priority-soft: rgba(196, 125, 43, 0.06);
-  --priority-soft-hover: rgba(196, 125, 43, 0.1);
-  --priority-border: rgba(196, 125, 43, 0.16);
+  --priority-text: rgba(var(--priority-medium-rgb), 0.9);
+  --priority-ring: rgba(var(--priority-medium-rgb), 0.82);
+  --priority-fill: rgba(var(--priority-medium-rgb), 0.07);
+  --priority-soft: rgba(var(--priority-medium-rgb), 0.06);
+  --priority-soft-hover: rgba(var(--priority-medium-rgb), 0.1);
+  --priority-border: rgba(var(--priority-medium-rgb), 0.16);
 
   display: inline-flex;
   align-items: center;
@@ -104,30 +104,21 @@ function handleClick() {
   }
 
   &--high {
-    --priority-text: rgba(200, 75, 75, 0.92);
-    --priority-ring: rgba(200, 75, 75, 0.88);
-    --priority-fill: rgba(200, 75, 75, 0.09);
-    --priority-soft: rgba(200, 75, 75, 0.07);
-    --priority-soft-hover: rgba(200, 75, 75, 0.11);
-    --priority-border: rgba(200, 75, 75, 0.16);
-  }
-
-  &--medium {
-    --priority-text: rgba(196, 125, 43, 0.9);
-    --priority-ring: rgba(196, 125, 43, 0.82);
-    --priority-fill: rgba(196, 125, 43, 0.07);
-    --priority-soft: rgba(196, 125, 43, 0.06);
-    --priority-soft-hover: rgba(196, 125, 43, 0.1);
-    --priority-border: rgba(196, 125, 43, 0.16);
+    --priority-text: rgba(var(--priority-high-rgb), 0.92);
+    --priority-ring: rgba(var(--priority-high-rgb), 0.88);
+    --priority-fill: rgba(var(--priority-high-rgb), 0.09);
+    --priority-soft: rgba(var(--priority-high-rgb), 0.07);
+    --priority-soft-hover: rgba(var(--priority-high-rgb), 0.11);
+    --priority-border: rgba(var(--priority-high-rgb), 0.16);
   }
 
   &--low {
-    --priority-text: rgba(113, 113, 122, 0.88);
-    --priority-ring: rgba(139, 149, 165, 0.68);
+    --priority-text: var(--priority-low-text);
+    --priority-ring: rgba(var(--priority-low-rgb), 0.68);
     --priority-fill: transparent;
-    --priority-soft: rgba(24, 24, 27, 0.05);
-    --priority-soft-hover: rgba(24, 24, 27, 0.08);
-    --priority-border: rgba(24, 24, 27, 0.12);
+    --priority-soft: rgba(var(--ink-rgb), 0.05);
+    --priority-soft-hover: rgba(var(--ink-rgb), 0.08);
+    --priority-border: rgba(var(--ink-rgb), 0.12);
   }
 }
 
@@ -148,6 +139,5 @@ function handleClick() {
   font-weight: 700;
   letter-spacing: 0.08em;
   line-height: 1;
-  transform: translateY(-0.25px);
 }
 </style>

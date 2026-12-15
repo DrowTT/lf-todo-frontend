@@ -1,6 +1,6 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
-import type { Task } from '../../../shared/types/models'
+import type { Note, Task } from '../../../shared/types/models'
 import { useAppRuntime } from '../app/runtime'
 import type { SearchTasksInput } from '../services/repositories/taskRepository'
 import type { TaskView } from '../utils/taskNavigation'
@@ -29,7 +29,8 @@ export const useGlobalSearchStore = defineStore('globalSearch', () => {
   const isOpen = ref(false)
   const query = ref('')
   const scope = ref<GlobalSearchScope>('all')
-  const matchedTasks = ref<Task[]>([])
+  const pendingRevealNoteId = ref<number | null>(null)
+  const matchedTasks = ref<(Task | Note)[]>([])
   const results = computed(() =>
     matchedTasks.value.filter((task) => categoryStore.findCustomCategory(task.category_id))
   )
@@ -140,11 +141,17 @@ export const useGlobalSearchStore = defineStore('globalSearch', () => {
     isLoading.value = true
 
     try {
-      const nextResults = await repositories.task.searchTasks({
+      const kind = categoryStore.findCustomCategory(categoryId)?.kind
+      const request = {
         query: trimmedQuery,
         categoryId,
         limit: input.limit ?? SEARCH_RESULT_LIMIT
-      })
+      }
+      const [tasks, notes] = await Promise.all([
+        kind === 'note' ? [] : repositories.task.searchTasks(request),
+        categoryId !== null && kind !== 'note' ? [] : repositories.note.searchNotes(request)
+      ])
+      const nextResults = [...tasks, ...notes]
 
       if (requestId !== latestSearchRequestId) {
         return []
@@ -160,7 +167,7 @@ export const useGlobalSearchStore = defineStore('globalSearch', () => {
       if (requestId === latestSearchRequestId) {
         matchedTasks.value = []
         selectedIndex.value = 0
-        toast.show('搜索任务失败，请稍后重试')
+        toast.show('搜索失败，请稍后重试')
       }
       console.error('[globalSearchStore] search failed', error)
       return []
@@ -224,6 +231,7 @@ export const useGlobalSearchStore = defineStore('globalSearch', () => {
     isLoading,
     selectedIndex,
     selectedTask,
+    pendingRevealNoteId,
     pendingRevealTaskId,
     activeHighlightTaskId,
     open,

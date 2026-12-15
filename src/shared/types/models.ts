@@ -1,4 +1,28 @@
+import type { ThemeMode } from '../constants/theme'
+
+export type CategoryKind = 'todo' | 'note'
+export const DEFAULT_CATEGORY_KIND: CategoryKind = 'todo'
+export interface Note {
+  id: number
+  content: string
+  category_id: number
+  is_pinned: boolean
+  order_index: number
+  created_at: number
+  updated_at: number
+}
+export interface NoteCreateInput {
+  content: string
+  categoryId: number
+}
+export interface NoteUpdate {
+  id: number
+  content?: string
+  is_pinned?: boolean
+}
+
 export interface Category {
+  kind: CategoryKind
   id: number
   name: string
   is_system: boolean
@@ -120,9 +144,12 @@ export interface SettingsData {
   autoLaunch: boolean
   closeToTray: boolean
   windowOpacity: number
+  themeMode: ThemeMode
   autoCleanup: AutoCleanupConfig
   pomodoro: PomodoroData
 }
+
+export type AppSettings = SettingsData
 
 export interface AppInfo {
   name: string

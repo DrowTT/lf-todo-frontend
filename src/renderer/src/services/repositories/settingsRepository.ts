@@ -9,6 +9,7 @@ import type {
   UpdateStatusData
 } from '../../../../shared/types/models'
 import type { BackupImportResult } from '../../../../shared/types/backup'
+import type { ThemeMode } from '../../../../shared/constants/theme'
 
 export interface SettingsRepository {
   isAvailable: boolean
@@ -17,6 +18,8 @@ export interface SettingsRepository {
   setCloseToTray(enabled: boolean): Promise<boolean>
   previewWindowOpacity(opacity: number): Promise<void>
   setWindowOpacity(opacity: number): Promise<number>
+  setThemeMode(mode: ThemeMode): Promise<ThemeMode>
+  onThemeModeChanged(callback: (mode: ThemeMode) => void): () => void
   setAutoCleanup(config: AutoCleanupConfig): Promise<AutoCleanupConfig>
   setPomodoroFocusDuration(durationSeconds: number): Promise<number>
   setPomodoroActiveSession(

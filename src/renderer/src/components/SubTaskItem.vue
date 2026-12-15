@@ -136,21 +136,7 @@ const handleEditKeydown = (event: KeyboardEvent) => {
     .sub__text {
       color: $text-muted;
       text-decoration: line-through;
-      text-decoration-color: rgba($text-muted, 0.3);
-    }
-
-    .sub__check {
-      background: $text-muted;
-      border-color: $text-muted;
-
-      &:hover:not(:disabled) {
-        background: $text-secondary;
-        border-color: $text-secondary;
-      }
-    }
-
-    .sub__check-svg {
-      color: #fff;
+      text-decoration-color: rgba(var(--text-muted-rgb), 0.3);
     }
   }
 
@@ -162,8 +148,8 @@ const handleEditKeydown = (event: KeyboardEvent) => {
     opacity: 0.95;
     transform: rotate(1deg) scale(1.01);
     box-shadow:
-      0 6px 18px rgba(24, 24, 27, 0.1),
-      0 0 0 1px rgba(24, 24, 27, 0.16);
+      0 6px 18px rgba(var(--shadow-rgb), 0.1),
+      0 0 0 1px rgba(var(--ink-rgb), 0.16);
     background: $bg-elevated;
     z-index: 5;
 
@@ -176,7 +162,7 @@ const handleEditKeydown = (event: KeyboardEvent) => {
 
   &--ghost {
     opacity: 0.3;
-    background: rgba($accent-color, 0.04);
+    background: rgba(var(--ink-rgb), 0.04);
   }
 }
 
@@ -237,13 +223,18 @@ const handleEditKeydown = (event: KeyboardEvent) => {
   }
 
   &--on {
-    background: $text-muted;
-    border-color: $text-muted;
+    background: var(--subtask-checked);
+    border-color: var(--subtask-checked);
+
+    &:hover:not(:disabled) {
+      background: var(--subtask-checked-hover);
+      border-color: var(--subtask-checked-hover);
+    }
   }
 }
 
 .sub__check-svg {
-  color: #fff;
+  color: var(--accent-on-ink);
 }
 
 .sub__text {
@@ -280,7 +271,7 @@ const handleEditKeydown = (event: KeyboardEvent) => {
   display: block;
   border: none;
   border-radius: 0;
-  box-shadow: 0 1.5px 0 0 rgba($accent-color, 0.4);
+  box-shadow: 0 1.5px 0 0 rgba(var(--ink-rgb), 0.4);
   outline: none;
   box-sizing: border-box;
   resize: none;
@@ -301,7 +292,7 @@ const handleEditKeydown = (event: KeyboardEvent) => {
 
   &:hover:not(:disabled) {
     color: $danger-color;
-    background: rgba($danger-color, 0.08);
+    background: rgba(var(--status-danger-rgb), 0.08);
   }
 
   &:disabled {

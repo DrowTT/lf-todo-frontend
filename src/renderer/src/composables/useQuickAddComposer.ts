@@ -15,6 +15,7 @@ interface SelectedCategoryState {
 
 interface CategoryResolution {
   kind: 'empty' | 'existing' | 'create' | 'ambiguous' | 'unavailable'
+  message?: string
   category?: Category
   name?: string
   matches: Category[]
@@ -47,7 +48,7 @@ export function useQuickAddComposer() {
   const draft = shallowRef('')
   const loadedCategories = ref<Category[]>([])
   const categories = computed(() =>
-    loadedCategories.value.filter((category) => !category.is_system)
+    loadedCategories.value.filter((category) => !category.is_system && category.kind !== 'note')
   )
   const selectedCategory = ref<SelectedCategoryState | null>(null)
   const isLoading = shallowRef(false)
@@ -69,6 +70,13 @@ export function useQuickAddComposer() {
     }
 
     const normalizedQuery = normalizeCategoryName(query)
+    if (
+      loadedCategories.value.some(
+        (c) => c.kind === 'note' && normalizeCategoryName(c.name) === normalizedQuery
+      )
+    ) {
+      return { kind: 'unavailable', matches: [], message: '快速添加暂不支持便签分类' }
+    }
     const exactCategory = categories.value.find(
       (category) => normalizeCategoryName(category.name) === normalizedQuery
     )
@@ -185,7 +193,7 @@ export function useQuickAddComposer() {
     }
 
     if (resolution.value.kind === 'unavailable') {
-      errorMessage.value = '请输入自定义分类名。'
+      errorMessage.value = resolution.value.message ?? '请输入自定义分类名。'
       return false
     }
 
@@ -272,7 +280,10 @@ export function useQuickAddComposer() {
       return result
     } catch (error) {
       console.error('[quick-add] submit failed', error)
-      errorMessage.value = '新增失败，请重试。'
+      errorMessage.value =
+        error instanceof Error && error.message.endsWith('快速添加暂不支持便签分类')
+          ? '快速添加暂不支持便签分类'
+          : '新增失败，请重试。'
       return null
     } finally {
       isSubmitting.value = false

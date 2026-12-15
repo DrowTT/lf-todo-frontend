@@ -1,4 +1,4 @@
-import { ref } from 'vue'
+import { computed, onScopeDispose, ref } from 'vue'
 import { defineStore } from 'pinia'
 import type {
   AppInfo,
@@ -10,6 +10,8 @@ import type {
 import type { BackupImportResult } from '../../../shared/types/backup'
 import { useAppRuntime } from '../app/runtime'
 import { DEFAULT_FOCUS_DURATION_SECONDS } from '../../../shared/constants/pomodoro'
+import type { ThemeMode } from '../../../shared/constants/theme'
+import { cacheThemeMode, readCachedThemeMode } from '../utils/theme'
 import {
   DEFAULT_WINDOW_OPACITY,
   normalizeWindowOpacity
@@ -20,6 +22,7 @@ const defaultSettings = (): SettingsData => ({
   autoLaunch: false,
   closeToTray: true,
   windowOpacity: DEFAULT_WINDOW_OPACITY,
+  themeMode: readCachedThemeMode(),
   autoCleanup: {
     enabled: false,
     days: 7
@@ -63,6 +66,17 @@ export const useSettingsStore = defineStore('settings', () => {
   const pendingWindowOpacity = ref<number | null>(null)
   let windowOpacitySaveId = 0
   let lastSavedWindowOpacityId = 0
+  const pendingThemeMode = ref<ThemeMode | null>(null)
+  const themeMode = computed(() => pendingThemeMode.value ?? settings.value.themeMode)
+  let themeSaveId = 0
+  let lastSavedThemeId = 0
+
+  function syncThemeMode(mode: ThemeMode) {
+    settings.value.themeMode = mode
+    cacheThemeMode(mode)
+  }
+
+  onScopeDispose(repository.onThemeModeChanged(syncThemeMode))
 
   function markSynced() {
     lastSyncedAt.value = Date.now()
@@ -78,6 +92,7 @@ export const useSettingsStore = defineStore('settings', () => {
     isLoading.value = true
     error.value = ''
     loadError.value = ''
+    const themeAtLoad = settings.value.themeMode
 
     try {
       const [nextSettings, nextAppInfo] = await Promise.all([
@@ -85,7 +100,15 @@ export const useSettingsStore = defineStore('settings', () => {
         repository.getAppInfo()
       ])
 
-      settings.value = nextSettings
+      // 加载期间可能收到另一窗口的主题更新。
+      settings.value = {
+        ...nextSettings,
+        themeMode:
+          settings.value.themeMode === themeAtLoad
+            ? nextSettings.themeMode
+            : settings.value.themeMode
+      }
+      cacheThemeMode(settings.value.themeMode)
       appInfo.value = nextAppInfo
       hydrated.value = true
       loadError.value = ''
@@ -154,6 +177,31 @@ export const useSettingsStore = defineStore('settings', () => {
       throw err
     } finally {
       isSavingCloseToTray.value = false
+    }
+  }
+
+  async function setThemeMode(mode: ThemeMode): Promise<boolean> {
+    if (!repository.isAvailable) return false
+    if (mode === themeMode.value) return true
+
+    const saveId = ++themeSaveId
+    pendingThemeMode.value = mode
+    try {
+      const savedMode = await repository.setThemeMode(mode)
+      if (saveId > lastSavedThemeId) {
+        lastSavedThemeId = saveId
+        syncThemeMode(savedMode)
+      }
+      if (saveId === themeSaveId) markSynced()
+      return true
+    } catch {
+      if (saveId === themeSaveId) {
+        error.value = '保存外观主题失败，请重试'
+        runtime.toast.show(error.value)
+      }
+      return false
+    } finally {
+      if (saveId === themeSaveId) pendingThemeMode.value = null
     }
   }
 
@@ -241,7 +289,7 @@ export const useSettingsStore = defineStore('settings', () => {
       if (result.status === 'success') {
         undoStore.clear()
         runtime.toast.show(
-          `恢复完成：${result.summary.categories} 个分类，${result.summary.tasks} 个待办，${result.summary.archivedTasks} 条归档`,
+          `恢复完成：${result.summary.categories} 个分类，${result.summary.tasks} 个待办，${result.summary.notes ?? 0} 条便签，${result.summary.archivedTasks} 条归档`,
           'success'
         )
         markSynced()
@@ -277,7 +325,7 @@ export const useSettingsStore = defineStore('settings', () => {
       if (result.status === 'success') {
         undoStore.clear()
         runtime.toast.show(
-          `合并完成：新增 ${result.summary.categories} 个分类，${result.summary.tasks} 个待办，${result.summary.archivedTasks} 条归档`,
+          `合并完成：新增 ${result.summary.categories} 个分类，${result.summary.tasks} 个待办，${result.summary.notes ?? 0} 条便签，${result.summary.archivedTasks} 条归档`,
           'success'
         )
         markSynced()
@@ -439,11 +487,13 @@ export const useSettingsStore = defineStore('settings', () => {
     lastSyncedAt,
     hydrated,
     pendingWindowOpacity,
+    themeMode,
     hydrate,
     load,
     setAutoLaunch,
     setCloseToTray,
     setWindowOpacity,
+    setThemeMode,
     setAutoCleanup,
     setPomodoroFocusDuration,
     setPomodoroActiveSession,

@@ -22,13 +22,7 @@ import type {
   TaskUpdate
 } from '../shared/types/models'
 
-type JsonValue =
-  | null
-  | boolean
-  | number
-  | string
-  | JsonValue[]
-  | { [key: string]: JsonValue }
+type JsonValue = null | boolean | number | string | JsonValue[] | { [key: string]: JsonValue }
 
 type BridgeMethod =
   | 'getContext'
@@ -302,14 +296,22 @@ function parseBatchOperation(value: unknown, label: string): BatchOperation {
       return {
         type,
         id: expectInteger(record.id, `${label}.id`, { min: 1 }),
-        targetCategoryId: parseOptionalInteger(record.targetCategoryId, `${label}.targetCategoryId`, {
-          min: 1
-        }),
-        targetCategoryName: parseOptionalString(record.targetCategoryName, `${label}.targetCategoryName`, {
-          trim: true,
-          minLength: 1,
-          maxLength: 64
-        }),
+        targetCategoryId: parseOptionalInteger(
+          record.targetCategoryId,
+          `${label}.targetCategoryId`,
+          {
+            min: 1
+          }
+        ),
+        targetCategoryName: parseOptionalString(
+          record.targetCategoryName,
+          `${label}.targetCategoryName`,
+          {
+            trim: true,
+            minLength: 1,
+            maxLength: 64
+          }
+        ),
         createCategoryIfMissing: parseOptionalBoolean(
           record.createCategoryIfMissing,
           `${label}.createCategoryIfMissing`
@@ -356,7 +358,9 @@ function normalizeName(value: string): string {
 
 function getCategoryByName(name: string): db.Category | undefined {
   const normalizedName = normalizeName(name)
-  return db.getAllCategories().find((category) => normalizeName(category.name) === normalizedName)
+  return db
+    .getAllCategories()
+    .find((category) => category.kind !== 'note' && normalizeName(category.name) === normalizedName)
 }
 
 function requireCategoryByName(name: string): db.Category {
@@ -494,7 +498,10 @@ function searchTasks(input: {
     }))
 }
 
-async function createBackup(userDataPath: string, appVersion: string): Promise<{
+async function createBackup(
+  userDataPath: string,
+  appVersion: string
+): Promise<{
   backupPath: string
   jsonBackupPath: string
 }> {
@@ -548,7 +555,11 @@ function previewOperation(operation: BatchOperation, index: number): OperationPr
         throw new Error('需要提供分类 ID 或分类名称')
       }
 
-      if (typeof categoryTarget === 'number' && db.getCategoryById(categoryTarget)?.is_system) {
+      if (
+        typeof categoryTarget === 'number' &&
+        (db.getCategoryById(categoryTarget)?.is_system ||
+          db.getCategoryById(categoryTarget)?.kind === 'note')
+      ) {
         throw new Error('待办只支持自定义分类')
       }
       const categoryLabel =
@@ -598,7 +609,11 @@ function previewOperation(operation: BatchOperation, index: number): OperationPr
               categoryName: operation.targetCategoryName,
               createIfMissing: false
             })
-      if (typeof targetCategoryId === 'number' && db.getCategoryById(targetCategoryId)?.is_system) {
+      if (
+        typeof targetCategoryId === 'number' &&
+        (db.getCategoryById(targetCategoryId)?.is_system ||
+          db.getCategoryById(targetCategoryId)?.kind === 'note')
+      ) {
         throw new Error('待办只支持自定义分类')
       }
       return {
@@ -630,7 +645,8 @@ function previewOperation(operation: BatchOperation, index: number): OperationPr
       return {
         index,
         type: operation.type,
-        summary: categoryId === null ? '归档全部已完成待办' : `归档分类 #${categoryId} 的已完成待办`,
+        summary:
+          categoryId === null ? '归档全部已完成待办' : `归档分类 #${categoryId} 的已完成待办`,
         before: { category_id: categoryId }
       }
     }
@@ -720,7 +736,9 @@ function applyOperation(operation: BatchOperation, index: number): OperationResu
             })
           : undefined
       const archivedCount =
-        categoryId === undefined ? db.archiveAllCompletedTasks() : db.archiveCompletedTasks(categoryId)
+        categoryId === undefined
+          ? db.archiveAllCompletedTasks()
+          : db.archiveCompletedTasks(categoryId)
       return {
         ...preview,
         status: 'applied',
@@ -739,7 +757,9 @@ async function applyTaskOperations(
   operations: OperationResult[]
 }> {
   const dryRun = request.dryRun ?? true
-  const operations = request.operations.map((operation, index) => previewOperation(operation, index))
+  const operations = request.operations.map((operation, index) =>
+    previewOperation(operation, index)
+  )
 
   if (dryRun) {
     return {

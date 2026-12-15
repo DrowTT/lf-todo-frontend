@@ -21,6 +21,17 @@ const persistence = {
 }
 // ─────────────────────────────────────────────────────────────────
 
+function categoryError(e: unknown, fallback: string) {
+  const message =
+    e instanceof Error
+      ? e.message.replace(/^(?:Error invoking remote method '[^']+': )?(?:Error: )?/, '')
+      : ''
+  return /^(已存在同名的(待办|便签)分类「.*」|「暂存区」为系统保留分类名，请换一个名称)$/.test(
+    message
+  )
+    ? message
+    : fallback
+}
 const CATEGORY_OPERATION_TYPES = {
   reorder: 'category:reorder'
 } as const
@@ -36,9 +47,12 @@ const CATEGORY_OPERATION_TYPES = {
 export const useCategoryStore = defineStore('category', () => {
   const categories = ref<Category[]>([])
   const lastCustomCategoryId = ref(persistence.get())
-  const customCategories = computed(() => categories.value.filter((category) => !category.is_system))
+  const customCategories = computed(() =>
+    categories.value.filter((category) => !category.is_system)
+  )
   const preferredCategoryId = computed(
-    () => findCustomCategory(lastCustomCategoryId.value)?.id ?? customCategories.value[0]?.id ?? null
+    () =>
+      findCustomCategory(lastCustomCategoryId.value)?.id ?? customCategories.value[0]?.id ?? null
   )
 
   const { repositories, toast } = useAppRuntime()
@@ -78,14 +92,14 @@ export const useCategoryStore = defineStore('category', () => {
     }
   }
 
-  async function addCategory(name: string) {
+  async function addCategory(name: string, kind: Category['kind'] = 'todo') {
     try {
-      const category = await categoryRepository.createCategory(name)
+      const category = await categoryRepository.createCategory(name, kind)
       await _loadList()
       return category
     } catch (e) {
       console.error('[categoryStore] addCategory 失败:', e)
-      toast.show('创建分类失败，请重试')
+      toast.show(categoryError(e, '创建分类失败，请重试'))
       throw e
     }
   }
@@ -108,7 +122,7 @@ export const useCategoryStore = defineStore('category', () => {
       await _loadList()
     } catch (e) {
       console.error('[categoryStore] updateCategory 失败:', e)
-      toast.show('更新分类失败，请重试')
+      toast.show(categoryError(e, '更新分类失败，请重试'))
       throw e
     }
   }

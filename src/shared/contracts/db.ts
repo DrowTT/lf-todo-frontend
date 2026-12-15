@@ -1,3 +1,5 @@
+import { parseNoteContent } from './entities'
+import type { NoteCreateInput, NoteUpdate } from '../types/models'
 import type {
   QuickAddSubmitInput,
   TaskCreateInput,
@@ -373,4 +375,26 @@ export function parseTaskDueStateRecord(
     due_at: expectInteger(rawDueAt, `${label}.${options.dueAtKey}`, { min: 0 }),
     due_precision: parseTaskDuePrecision(rawDuePrecision, `${label}.${options.duePrecisionKey}`)
   }
+}
+
+export function parseCreateNoteRequest(value: unknown, label = '便签'): NoteCreateInput {
+  const r = expectRecord(value, label)
+  assertAllowedKeys(r, ['categoryId', 'content'], label)
+  return {
+    categoryId: expectInteger(r.categoryId, label, { min: 1 }),
+    content: parseNoteContent(r.content)
+  }
+}
+export function parseUpdateNoteRequest(value: unknown, label = '便签'): NoteUpdate {
+  const r = expectRecord(value, label)
+  assertAllowedKeys(r, ['id', 'content', 'is_pinned'], label)
+  const update: NoteUpdate = { id: expectInteger(r.id, label, { min: 1 }) }
+  if (r.content !== undefined) update.content = parseNoteContent(r.content)
+  if (r.is_pinned !== undefined) update.is_pinned = expectBoolean(r.is_pinned, label)
+  if (update.content === undefined && update.is_pinned === undefined)
+    throw new Error('缺少便签更新字段')
+  return update
+}
+export function parseNoteId(value: unknown, label = '便签'): number {
+  return expectInteger(value, label, { min: 1 })
 }

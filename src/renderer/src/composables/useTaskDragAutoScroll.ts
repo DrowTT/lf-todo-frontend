@@ -136,7 +136,7 @@ export function useTaskDragAutoScroll() {
     rafId.value = requestAnimationFrame(tick)
   }
 
-  function handleDocumentDragOver(event: DragEvent) {
+  function handleDocumentPointerMove(event: PointerEvent | DragEvent) {
     if (!isDraggingTask.value) {
       return
     }
@@ -156,14 +156,20 @@ export function useTaskDragAutoScroll() {
   })
 
   onMounted(() => {
-    document.addEventListener('dragover', handleDocumentDragOver, true)
+    document.addEventListener('pointermove', handleDocumentPointerMove, true)
+    document.addEventListener('dragover', handleDocumentPointerMove, true)
+    document.addEventListener('pointerup', resetAutoScrollState, true)
+    document.addEventListener('pointercancel', resetAutoScrollState, true)
     document.addEventListener('drop', resetAutoScrollState, true)
     document.addEventListener('dragend', resetAutoScrollState, true)
   })
 
   onUnmounted(() => {
     stopLoop()
-    document.removeEventListener('dragover', handleDocumentDragOver, true)
+    document.removeEventListener('pointermove', handleDocumentPointerMove, true)
+    document.removeEventListener('dragover', handleDocumentPointerMove, true)
+    document.removeEventListener('pointerup', resetAutoScrollState, true)
+    document.removeEventListener('pointercancel', resetAutoScrollState, true)
     document.removeEventListener('drop', resetAutoScrollState, true)
     document.removeEventListener('dragend', resetAutoScrollState, true)
   })

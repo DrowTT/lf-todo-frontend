@@ -3,6 +3,7 @@ import { ref } from 'vue'
 import TodoSearchBar from './TodoSearchBar.vue'
 
 defineProps<{
+  noteMode?: boolean
   title: string
   hasTaskScope: boolean
   pendingCount: number
@@ -39,8 +40,12 @@ defineExpose({
       <h1 class="task-panel-header__title">
         {{ title }}
       </h1>
-      <span v-if="hasTaskScope" class="task-panel-header__count" :title="`${pendingCount} 项待办`">
-        {{ pendingCount }}
+      <span
+        v-if="hasTaskScope"
+        class="task-panel-header__count"
+        :title="`${pendingCount} ${noteMode ? '条便签' : '项待办'}`"
+      >
+        {{ pendingCount }}{{ noteMode ? ' 条便签' : '' }}
       </span>
       <span v-if="isReordering" class="task-panel-header__status">保存中...</span>
     </div>
@@ -168,7 +173,7 @@ defineExpose({
 .task-panel-header__clear-btn {
   height: 24px;
   padding: 0 9px;
-  background: rgba(24, 24, 27, 0.045);
+  background: var(--surface-subtle);
   border: none;
   border-radius: 999px;
   font-size: $font-xs;
@@ -182,7 +187,7 @@ defineExpose({
 
   &:hover:not(:disabled) {
     color: $text-primary;
-    background: rgba(24, 24, 27, 0.09);
+    background: var(--border-default);
   }
 
   &:disabled {

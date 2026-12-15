@@ -113,7 +113,7 @@ function handleSelectionChange(event: Event) {
   padding: 10px 8px;
   background: transparent;
   border: 1px solid transparent;
-  border-bottom-color: rgba(24, 24, 27, 0.055);
+  border-bottom-color: rgba(var(--ink-rgb), 0.055);
   border-radius: 9px;
   transition:
     background-color 0.15s ease,
@@ -121,18 +121,18 @@ function handleSelectionChange(event: Event) {
     box-shadow 0.15s ease;
 
   &:hover {
-    background: #f6f7f9;
+    background: var(--surface-row-hover);
     border-bottom-color: transparent;
   }
 
   &--selected {
     background: $bg-elevated;
-    border-color: rgba(24, 24, 27, 0.22);
+    border-color: rgba(var(--ink-rgb), 0.22);
     box-shadow: $shadow-sm;
 
     &:hover {
       background: $bg-elevated;
-      border-color: rgba(24, 24, 27, 0.28);
+      border-color: rgba(var(--ink-rgb), 0.28);
     }
   }
 
@@ -180,8 +180,8 @@ function handleSelectionChange(event: Event) {
       top: 50%;
       width: 5px;
       height: 9px;
-      border-right: 2px solid #fff;
-      border-bottom: 2px solid #fff;
+      border-right: 2px solid var(--accent-on-ink);
+      border-bottom: 2px solid var(--accent-on-ink);
       opacity: 0;
       transform: translate(-50%, -58%) rotate(45deg);
       transition: opacity 0.12s ease;
@@ -191,7 +191,7 @@ function handleSelectionChange(event: Event) {
   &__check input:checked + &__check-ui {
     background: $accent-color;
     border-color: $accent-color;
-    box-shadow: 0 0 0 4px rgba($accent-color, 0.08);
+    box-shadow: 0 0 0 4px rgba(var(--ink-rgb), 0.08);
   }
 
   &__check input:checked + &__check-ui::after {
@@ -231,7 +231,7 @@ function handleSelectionChange(event: Event) {
     gap: 3px;
     padding: 1px 6px;
     border-radius: 5px;
-    background: rgba(24, 24, 27, 0.06);
+    background: var(--accent-soft);
     color: $text-secondary;
     font-weight: 500;
     white-space: nowrap;
@@ -268,7 +268,7 @@ function handleSelectionChange(event: Event) {
       opacity 0.15s ease;
 
     &:hover:not(:disabled) {
-      background: rgba(24, 24, 27, 0.06);
+      background: var(--accent-soft);
       color: $text-primary;
     }
 
@@ -304,7 +304,7 @@ function handleSelectionChange(event: Event) {
     height: 16px;
     margin-top: 3px;
     border-radius: 5px;
-    background: rgba(24, 24, 27, 0.08);
+    background: rgba(var(--ink-rgb), 0.08);
     color: $text-primary;
     flex-shrink: 0;
   }
@@ -317,7 +317,7 @@ function handleSelectionChange(event: Event) {
   &__mark {
     padding: 0 2px;
     border-radius: 4px;
-    background: rgba($warning-color, 0.18);
+    background: rgba(var(--status-warning-rgb), 0.18);
     color: inherit;
   }
 }

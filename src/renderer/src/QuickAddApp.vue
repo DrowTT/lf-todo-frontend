@@ -58,7 +58,7 @@ const statusText = computed(() => {
   }
 
   if (composer.resolution.value.kind === 'unavailable') {
-    return '请输入自定义分类名。'
+    return composer.resolution.value.message ?? '请输入自定义分类名。'
   }
 
   return '输入 #分类名 后按空格确认'
@@ -342,13 +342,13 @@ onUnmounted(() => {
     -webkit-app-region: no-drag;
 
     &:focus-within {
-      border-color: rgba(24, 24, 27, 0.28);
-      box-shadow: 0 0 0 3px rgba(24, 24, 27, 0.05);
+      border-color: rgba(var(--ink-rgb), 0.28);
+      box-shadow: 0 0 0 3px rgba(var(--ink-rgb), 0.05);
       background: $bg-elevated;
     }
 
     &--error {
-      border-color: rgba($danger-color, 0.4);
+      border-color: rgba(var(--status-danger-rgb), 0.4);
     }
   }
 
@@ -369,7 +369,7 @@ onUnmounted(() => {
 
     &:hover {
       border-color: $border-light;
-      background: rgba(24, 24, 27, 0.08);
+      background: rgba(var(--ink-rgb), 0.08);
     }
   }
 

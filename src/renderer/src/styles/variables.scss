@@ -1,56 +1,26 @@
-/**
- * 全局样式变量 — 石墨极简（Monochrome Slate）主题
- * 低饱和中性灰阶、克制石墨主交互与极简冷靛点缀
- */
-
-// ============================================
-// 色彩系统 — 石墨极简
-// ============================================
-
-// 背景色阶（中性微冷石墨灰白 — 拉开侧栏与纯白主画布二元层次）
-$bg-deep: #f6f6f8; // 次级画布底色（番茄钟/设置内容区）
-$bg-primary: #ffffff; // 主工作区纯白通顶画布
-$bg-sidebar: #f3f4f6; // 通顶一体化侧栏背景（浅石墨云灰）
-$bg-rail: #efeff1; // 预留深一阶石墨灰
-$bg-input: #f5f5f7; // 输入条默认柔和底色
-$bg-elevated: #ffffff; // 浮层/弹出面板/展开卡背景
-$bg-hover: rgba(24, 24, 27, 0.045); // Hover 态
-$bg-subtle: rgba(24, 24, 27, 0.045); // 柔和中性底色（标签、快捷键、内嵌区）
-
-// 文字色阶
-$text-primary: #18181b; // 主文字（深石墨黑）
-$text-secondary: #52525b; // 次级文字（中石墨灰）
-$text-muted: #8e8e98; // 弱化文字（银灰）
-
-// 边框
-$border-color: rgba(24, 24, 27, 0.09); // 主边框（卡片/按钮）
-$border-light: rgba(24, 24, 27, 0.16); // 较重边框（输入框/Hover）
-$border-subtle: rgba(24, 24, 27, 0.06); // 极细结构分隔线
-
-// 主交互强调色 — 深石墨黑
-$accent-color: #18181b;
-$accent-hover: #27272a;
-$accent-soft: rgba(24, 24, 27, 0.06); // 柔和石墨高亮背景
-$accent-glow: rgba(24, 24, 27, 0.14); // 轻柔聚焦环
-$accent-strong: #09090b;
-$accent-faint: rgba(24, 24, 27, 0.03);
-
-// 语义聚焦点缀色 — 克制冷靛蓝（仅用于焦点、运行态、计划排期等少量信号）
-$signal-color: #4f46e5;
-$signal-hover: #4338ca;
-$signal-soft: rgba(79, 70, 229, 0.08);
-$signal-border: rgba(79, 70, 229, 0.22);
-
-// 状态色（低饱和矿物色阶）
-$success-color: #1f7a53;
-$danger-color: #c83e3b;
-$warning-color: #b56b14;
-$pomodoro-color: #c2572d;
-
-// 优先级矿物色阶
-$priority-high: #c84b4b;
-$priority-medium: #c47d2b;
-$priority-low: #8b95a5;
+// 组件沿用原有 Sass 变量名，配色由根元素的主题决定。
+$bg-deep: var(--surface-canvas);
+$bg-primary: var(--surface-panel);
+$bg-elevated: var(--surface-elevated);
+$bg-subtle: var(--surface-subtle);
+$text-primary: var(--text-primary);
+$text-secondary: var(--text-secondary);
+$text-muted: var(--text-muted);
+$border-color: var(--border-default);
+$border-light: var(--border-strong);
+$border-subtle: var(--border-subtle);
+$accent-color: var(--accent-ink);
+$accent-hover: var(--accent-ink-hover);
+$accent-soft: var(--accent-soft);
+$signal-color: var(--accent-signal);
+$signal-hover: var(--accent-signal-hover);
+$signal-soft: var(--accent-signal-soft);
+$success-color: var(--status-success);
+$danger-color: var(--status-danger);
+$warning-color: var(--status-warning);
+$priority-high: var(--priority-high);
+$priority-medium: var(--priority-medium);
+$priority-low: var(--priority-low);
 
 // ============================================
 // 间距系统
@@ -83,23 +53,21 @@ $radius-xl: 16px;
 // ============================================
 // 阴影（统一中性石墨阴影底色，轻盈克制）
 // ============================================
-$shadow-sm: 0 1px 2px rgba(24, 24, 27, 0.04);
+$shadow-sm: 0 1px 2px rgba(var(--shadow-rgb), 0.04);
 $shadow-md:
-  0 4px 12px rgba(24, 24, 27, 0.06),
-  0 1px 2px rgba(24, 24, 27, 0.04);
+  0 4px 12px rgba(var(--shadow-rgb), 0.06),
+  0 1px 2px rgba(var(--shadow-rgb), 0.04);
 $shadow-lg:
-  0 10px 28px rgba(24, 24, 27, 0.09),
-  0 2px 6px rgba(24, 24, 27, 0.04);
-$shadow-glow: 0 0 0 3px rgba(24, 24, 27, 0.08);
+  0 10px 28px rgba(var(--shadow-rgb), 0.09),
+  0 2px 6px rgba(var(--shadow-rgb), 0.04);
+$shadow-glow: 0 0 0 3px rgba(var(--shadow-rgb), 0.08);
 $shadow-card:
-  0 1px 2px rgba(24, 24, 27, 0.03),
-  0 1px 1px rgba(24, 24, 27, 0.02);
+  0 1px 2px rgba(var(--shadow-rgb), 0.03),
+  0 1px 1px rgba(var(--shadow-rgb), 0.02);
 $shadow-card-hover:
-  0 2px 8px rgba(24, 24, 27, 0.05),
-  0 1px 2px rgba(24, 24, 27, 0.03);
-$shadow-popover:
-  0 16px 40px -8px rgba(24, 24, 27, 0.14),
-  0 4px 12px -2px rgba(24, 24, 27, 0.06);
+  0 2px 8px rgba(var(--shadow-rgb), 0.05),
+  0 1px 2px rgba(var(--shadow-rgb), 0.03);
+$shadow-popover: var(--shadow-popover);
 
 // ============================================
 // 过渡
@@ -121,8 +89,8 @@ $z-modal: 700;
 $z-toast: 900;
 
 // ============================================
-// 毛玻璃（极简通透白玻璃）
+// 毛玻璃
 // ============================================
-$glass-bg: rgba(255, 255, 255, 0.9);
+$glass-bg: var(--surface-menu);
 $glass-blur: blur(16px);
-$glass-border: 1px solid rgba(24, 24, 27, 0.08);
+$glass-border: 1px solid var(--border-glass);

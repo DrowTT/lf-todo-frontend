@@ -1,3 +1,4 @@
+import { createElectronNoteRepository } from '../services/repositories/electron/electronNoteRepository'
 import type { App, InjectionKey } from 'vue'
 import { hasInjectionContext, inject } from 'vue'
 import { useConfirm } from '../composables/useConfirm'
@@ -26,6 +27,7 @@ import type {
 
 export interface AppRuntime {
   repositories: {
+    note: ReturnType<typeof createElectronNoteRepository>
     category: CategoryRepository
     task: TaskRepository
     settings: SettingsRepository
@@ -83,7 +85,9 @@ function createUnavailableTaskRepository(): TaskRepository {
       'taskRepository.moveTaskToCategory'
     ),
     deleteTask: createUnavailableAction<[number], void>('taskRepository.deleteTask'),
-    restoreDeletedTask: createUnavailableAction<[number], void>('taskRepository.restoreDeletedTask'),
+    restoreDeletedTask: createUnavailableAction<[number], void>(
+      'taskRepository.restoreDeletedTask'
+    ),
     setTaskCompleted: createUnavailableAction<[number, boolean], void>(
       'taskRepository.setTaskCompleted'
     ),
@@ -115,6 +119,7 @@ function createUnavailableTaskRepository(): TaskRepository {
 export function createAppRuntime(api?: Window['api']): AppRuntime {
   return {
     repositories: {
+      note: createElectronNoteRepository(api),
       category: api ? createElectronCategoryRepository(api) : createUnavailableCategoryRepository(),
       task: api ? createElectronTaskRepository(api) : createUnavailableTaskRepository(),
       settings: createElectronSettingsRepository(api)

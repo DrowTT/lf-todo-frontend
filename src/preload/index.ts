@@ -1,8 +1,12 @@
 import { contextBridge, ipcRenderer } from 'electron'
+import type { ThemeMode } from '../shared/constants/theme'
 import type {
   CodexControlStatusEvent,
   QuickAddCommittedEvent,
   QuickAddSubmitInput,
+  CategoryKind,
+  NoteCreateInput,
+  NoteUpdate,
   TaskCreateInput,
   TaskUpdate
 } from '../shared/types/models'
@@ -13,6 +17,9 @@ import {
   parseAutoCleanupConfig,
   parseCategories,
   parseCategory,
+  parseCategoryKind,
+  parseNote,
+  parseNotes,
   parseCodexControlStatusEvent,
   parsePendingTaskCounts,
   parsePomodoroData,
@@ -20,6 +27,7 @@ import {
   parseQuickAddCommittedEvent,
   parseQuickAddSubmitResult,
   parseSettingsData,
+  parseThemeMode,
   parseWindowOpacity,
   parseTask,
   parseTasks,
@@ -30,6 +38,9 @@ import {
   parseArchiveTaskRequest,
   parseCreateSubTaskRequest,
   parseCreateTaskRequest,
+  parseNoteId,
+  parseCreateNoteRequest,
+  parseUpdateNoteRequest,
   parseMoveTaskToCategoryRequest,
   parseQuickAddSubmitRequest,
   parseReorderCategoriesRequest,
@@ -45,6 +56,7 @@ import {
   parseSetAutoCleanupRequest,
   parseSetPomodoroFocusDurationRequest,
   parseSetPomodoroActiveSessionRequest,
+  parseSetThemeModeRequest,
   parseSetWindowOpacityRequest
 } from '../shared/contracts/settings'
 import { expectBoolean, expectInteger, expectString, parseVoid } from '../shared/contracts/utils'
@@ -132,16 +144,36 @@ const api = {
   },
   db: {
     getCategories: () => invokeWithResponse('db:get-categories', parseCategories),
-    createCategory: (name: string) => {
+    getNotes: (id: number) => invokeWithPayload('db:get-notes', id, parseNoteId, parseNotes),
+    createNote: (input: NoteCreateInput) =>
+      invokeWithPayload('db:create-note', input, parseCreateNoteRequest, parseNote),
+    updateNote: (input: NoteUpdate) =>
+      invokeVoidWithPayload('db:update-note', input, parseUpdateNoteRequest),
+    deleteNote: (id: number) => invokeVoidWithPayload('db:delete-note', id, parseNoteId),
+    restoreDeletedNote: (id: number) =>
+      invokeVoidWithPayload('db:restore-deleted-note', id, parseNoteId),
+    moveNoteToCategory: (id: number, targetCategoryId: number) =>
+      invokeVoidWithPayload(
+        'db:move-note-to-category',
+        { id, targetCategoryId },
+        parseMoveTaskToCategoryRequest
+      ),
+    reorderNotes: (orderedIds: number[]) =>
+      invokeVoidWithPayload('db:reorder-notes', { orderedIds }, parseReorderTasksRequest),
+    searchNotes: (input: { query: string; categoryId?: number | null; limit?: number }) =>
+      invokeWithPayload('db:search-notes', input, parseSearchTasksRequest, parseNotes),
+    createCategory: (name: string, kind?: CategoryKind) => {
       const parsedName = expectString(name, 'db:create-category.request.name', {
         trim: true,
         minLength: 1,
         maxLength: 64
       })
 
-      return ipcRenderer.invoke('db:create-category', parsedName).then((value) => {
-        return parseCategory(value, 'db:create-category.response')
-      })
+      return ipcRenderer
+        .invoke('db:create-category', parsedName, parseCategoryKind(kind))
+        .then((value) => {
+          return parseCategory(value, 'db:create-category.response')
+        })
     },
     updateCategory: (id: number, name: string) => {
       const parsedId = expectInteger(id, 'db:update-category.request.id', { min: 1 })
@@ -295,6 +327,10 @@ const api = {
           parseBooleanSetting(enabled, 'settings:set-close-to-tray.request')
         )
         .then((value) => expectBoolean(value, 'settings:set-close-to-tray.response')),
+    setThemeMode: (mode: ThemeMode) =>
+      invokeWithPayload('settings:set-theme-mode', mode, parseSetThemeModeRequest, parseThemeMode),
+    onThemeModeChanged: (callback: (mode: ThemeMode) => void) =>
+      subscribe('settings:theme-mode-changed', callback, parseThemeMode),
     previewWindowOpacity: (opacity: number) =>
       invokeVoidWithPayload(
         'settings:preview-window-opacity',

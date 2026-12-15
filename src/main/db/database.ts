@@ -1,3 +1,4 @@
+import { parseNoteContent, parseCategoryKind } from '../../shared/contracts/entities'
 import Database from 'better-sqlite3'
 import path from 'path'
 import {
@@ -15,6 +16,10 @@ import type {
   BackupTaskRecord
 } from '../../shared/types/backup'
 import type {
+  CategoryKind,
+  Note,
+  NoteCreateInput,
+  NoteUpdate,
   ArchivedTaskGroup,
   TaskCreateInput,
   TaskDuePrecision,
@@ -26,13 +31,14 @@ import type {
 const RECOVERED_INBOX_NAME = '旧暂存区'
 
 let db: Database.Database | null = null
+let deletedNote: Note | undefined
 let lastDeletedTasks: Task[] = []
 let stmts: Record<string, Database.Statement> | null = null
 
 interface Migration {
   version: number
   description: string
-  up: string
+  up: string | ((database: Database.Database) => void)
 }
 
 const migrations: Migration[] = [
@@ -226,6 +232,40 @@ const migrations: Migration[] = [
         `
       )
       .join(';')
+  },
+  {
+    version: 15,
+    description: '分类类型与纯文本便签',
+    up: `
+ ALTER TABLE categories ADD COLUMN kind TEXT NOT NULL DEFAULT 'todo' CHECK(kind IN ('todo','note'));
+ CREATE TABLE IF NOT EXISTS notes (
+ id INTEGER PRIMARY KEY AUTOINCREMENT, content TEXT NOT NULL,
+ category_id INTEGER NOT NULL REFERENCES categories(id) ON DELETE CASCADE,
+ is_pinned INTEGER NOT NULL DEFAULT 0, order_index INTEGER NOT NULL DEFAULT 0,
+ created_at INTEGER NOT NULL DEFAULT (strftime('%s','now')),
+ updated_at INTEGER NOT NULL DEFAULT (strftime('%s','now')));
+ CREATE INDEX IF NOT EXISTS idx_notes_category_order ON notes(category_id,is_pinned DESC,order_index DESC,id DESC);`
+  },
+  {
+    version: 16,
+    description: '统一分类名称并保留原分类归属',
+    up(database) {
+      const rows = database
+        .prepare("SELECT id,name,kind FROM categories ORDER BY is_system DESC,kind='todo' DESC,id")
+        .all() as Pick<Category, 'id' | 'name' | 'kind'>[]
+      const occupied = new Set(rows.map((c) => normalizeCategoryName(c.name)))
+      const seen = new Set<string>()
+      const rename = database.prepare('UPDATE categories SET name=? WHERE id=?')
+      for (const row of rows) {
+        const key = normalizeCategoryName(row.name)
+        if (seen.has(key)) {
+          const name = uniqueCategoryName(row.name, row.kind, occupied)
+          rename.run(name, row.id)
+          occupied.add(normalizeCategoryName(name))
+        }
+        seen.add(key)
+      }
+    }
   }
 ]
 
@@ -252,22 +292,24 @@ function runMigrations(database: Database.Database): void {
 
   for (const migration of pending) {
     database.transaction(() => {
-      const statements = migration.up
-        .split(';')
-        .map((statement) => statement.trim())
-        .filter(Boolean)
+      if (typeof migration.up === 'function') migration.up(database)
+      else {
+        const statements = migration.up
+          .split(';')
+          .map((statement) => statement.trim())
+          .filter(Boolean)
 
-      for (const statement of statements) {
-        try {
-          database.exec(statement)
-        } catch (error) {
-          const message = error instanceof Error ? error.message : String(error)
-          if (!message.includes('duplicate column name')) {
-            throw error
+        for (const statement of statements) {
+          try {
+            database.exec(statement)
+          } catch (error) {
+            const message = error instanceof Error ? error.message : String(error)
+            if (!message.includes('duplicate column name')) {
+              throw error
+            }
           }
         }
       }
-
       database.pragma(`user_version = ${migration.version}`)
       console.log(`[DB migration] v${migration.version}: ${migration.description}`)
     })()
@@ -294,12 +336,12 @@ export function initDatabaseAtPath(dbPath: string): void {
       'SELECT * FROM categories WHERE is_system = 1 ORDER BY id LIMIT 1'
     ),
     createCategory: db.prepare(`
-      INSERT INTO categories (name, order_index, is_system)
-      VALUES (?, COALESCE((SELECT MAX(order_index) + 1 FROM categories), 1), 0)
+      INSERT INTO categories (name, order_index, is_system,kind)
+      VALUES (?, COALESCE((SELECT MAX(order_index) + 1 FROM categories), 1), 0,?)
     `),
     insertCategorySnapshot: db.prepare(`
-      INSERT INTO categories (id, name, order_index, created_at, is_system)
-      VALUES (?, ?, ?, ?, ?)
+      INSERT INTO categories (id, name, order_index, created_at, is_system,kind)
+      VALUES (?, ?, ?, ?, ?,?)
     `),
     updateCategory: db.prepare('UPDATE categories SET name = ? WHERE id = ?'),
     deleteCategory: db.prepare('DELETE FROM categories WHERE id = ?'),
@@ -539,6 +581,7 @@ export function runTransaction<T>(callback: () => T): T {
 
 export function closeDatabase(): void {
   if (db) {
+    deletedNote = undefined
     lastDeletedTasks = []
     db.close()
     db = null
@@ -547,6 +590,7 @@ export function closeDatabase(): void {
 }
 
 export interface Category {
+  kind: CategoryKind
   id: number
   name: string
   is_system: boolean
@@ -585,6 +629,7 @@ export interface DueReminderTask {
 function mapCategory(raw: Record<string, unknown>): Category {
   return {
     id: raw.id as number,
+    kind: parseCategoryKind(raw.kind),
     name: raw.name as string,
     is_system: raw.is_system === 1 || raw.is_system === true,
     order_index: raw.order_index as number,
@@ -634,20 +679,41 @@ function assertUniqueIds<T extends { id: number }>(records: T[], label: string):
   }
 }
 
-function normalizeImportedCategories(categories: BackupCategoryRecord[]): BackupCategoryRecord[] {
+function uniqueCategoryName(name: string, kind: CategoryKind, occupied: Set<string>): string {
+  const label = kind === 'note' ? '（便签）' : '（待办）'
+  for (let i = 1; ; i++) {
+    const suffix = i === 1 ? label : label + ' ' + i
+    const stem = name
+      .trim()
+      .slice(0, 64 - suffix.length)
+      .replace(/[\uD800-\uDBFF]$/, '')
+      .trimEnd()
+    const candidate = stem + suffix
+    if (!occupied.has(normalizeCategoryName(candidate))) return candidate
+  }
+}
+
+function normalizeImportedCategories(
+  categories: BackupCategoryRecord[],
+  merge: boolean
+): BackupCategoryRecord[] {
   const sourceCategories = categories.map((category) => ({
     ...category,
+    kind: parseCategoryKind(category.kind),
     name: category.name.trim()
   }))
   assertUniqueIds(sourceCategories, 'categories')
 
   const systemCategoryName = normalizeCategoryName(SYSTEM_CATEGORY_NAME)
   let systemCategoryIndex = sourceCategories.findIndex(
-    (category) => normalizeCategoryName(category.name) === systemCategoryName
+    (category) =>
+      category.kind === 'todo' && normalizeCategoryName(category.name) === systemCategoryName
   )
 
   if (systemCategoryIndex === -1) {
-    systemCategoryIndex = sourceCategories.findIndex((category) => category.is_system)
+    systemCategoryIndex = sourceCategories.findIndex(
+      (category) => category.kind === 'todo' && category.is_system
+    )
   }
 
   const normalized = sourceCategories.map((category) => ({
@@ -658,6 +724,7 @@ function normalizeImportedCategories(categories: BackupCategoryRecord[]): Backup
   if (systemCategoryIndex === -1) {
     const nextId = Math.max(0, ...normalized.map((category) => category.id)) + 1
     normalized.push({
+      kind: 'todo',
       id: nextId,
       name: SYSTEM_CATEGORY_NAME,
       is_system: true,
@@ -693,7 +760,7 @@ function normalizeImportedCategories(categories: BackupCategoryRecord[]): Backup
   const seenNames = new Set<string>()
 
   for (const category of result) {
-    const normalizedName = normalizeCategoryName(category.name)
+    const normalizedName = (merge ? category.kind + ':' : '') + normalizeCategoryName(category.name)
 
     if (seenNames.has(normalizedName)) {
       throw new Error(`categories contains duplicate name "${category.name}"`)
@@ -847,9 +914,11 @@ function resolveMergedCategoryIds(
     throw new Error('System category is missing')
   }
 
-  const existingByName = new Map(
-    getAllCategories().map((category) => [normalizeCategoryName(category.name), category])
-  )
+  const existingByName = new Map(getAllCategories().map((c) => [normalizeCategoryName(c.name), c]))
+  const occupied = new Set([
+    ...existingByName.keys(),
+    ...categories.map((c) => normalizeCategoryName(c.name))
+  ])
   const categoryIdMap = new Map<number, number>()
   let createdCount = 0
 
@@ -862,13 +931,16 @@ function resolveMergedCategoryIds(
     const name = category.is_system ? RECOVERED_INBOX_NAME : category.name
     const normalizedName = normalizeCategoryName(name)
     const matchedCategory = existingByName.get(normalizedName)
-    if (matchedCategory) {
+    if (matchedCategory?.kind === category.kind && !matchedCategory.is_system) {
       categoryIdMap.set(category.id, matchedCategory.id)
       continue
     }
 
-    const createdCategory = createCategory(name)
-    existingByName.set(normalizedName, createdCategory)
+    const targetName = matchedCategory ? uniqueCategoryName(name, category.kind, occupied) : name
+    const createdCategory = createCategory(targetName, category.kind)
+    const key = normalizeCategoryName(targetName)
+    existingByName.set(key, createdCategory)
+    occupied.add(key)
     categoryIdMap.set(category.id, createdCategory.id)
     createdCount += 1
   }
@@ -969,29 +1041,23 @@ function ensureCategoryMutable(id: number): Category {
   return category
 }
 
-function assertCategoryNameAllowed(name: string, currentCategoryId?: number): void {
-  const trimmedName = name.trim()
-  if (!trimmedName) {
-    throw new Error('Category name is required')
-  }
-
-  const normalizedName = normalizeCategoryName(trimmedName)
+function assertCategoryNameAllowed(
+  name: string,
+  kind: CategoryKind,
+  currentCategoryId?: number
+): void {
+  parseCategoryKind(kind)
+  const key = normalizeCategoryName(name)
+  if (!key) throw new Error('分类名称不能为空')
+  if (key === normalizeCategoryName(SYSTEM_CATEGORY_NAME))
+    throw new Error('「暂存区」为系统保留分类名，请换一个名称')
   const duplicated = getAllCategories().find(
-    (category) => normalizeCategoryName(category.name) === normalizedName
+    (c) => c.id !== currentCategoryId && normalizeCategoryName(c.name) === key
   )
-
-  if (duplicated && duplicated.id !== currentCategoryId) {
-    throw new Error('Category name already exists')
-  }
-
-  if (normalizedName !== normalizeCategoryName(SYSTEM_CATEGORY_NAME)) {
-    return
-  }
-
-  const systemCategory = getSystemCategory()
-  if (systemCategory && systemCategory.id !== currentCategoryId) {
-    throw new Error('System category name is reserved')
-  }
+  if (duplicated)
+    throw new Error(
+      `已存在同名的${duplicated.kind === 'note' ? '便签' : '待办'}分类「${name.trim()}」`
+    )
 }
 
 function escapeLikePattern(value: string): string {
@@ -1084,15 +1150,18 @@ function isValidRestorableCategoryName(name: string | null | undefined): name is
     return false
   }
 
-  return normalizeCategoryName(trimmed) !== normalizeCategoryName(SYSTEM_CATEGORY_NAME)
+  return true
 }
 
 function findOrCreateVisibleCategory(name: string): Category {
   const key = normalizeCategoryName(name)
-  const existing = getAllCategories().find(
-    (category) => !category.is_system && normalizeCategoryName(category.name) === key
+  const categories = getAllCategories()
+  const existing = categories.find((c) => normalizeCategoryName(c.name) === key)
+  if (!existing) return createCategory(name)
+  if (existing.kind === 'todo' && !existing.is_system) return existing
+  return createCategory(
+    uniqueCategoryName(name, 'todo', new Set(categories.map((c) => normalizeCategoryName(c.name))))
   )
-  return existing ?? createCategory(name)
 }
 
 function recoverLegacyTasks(): void {
@@ -1112,7 +1181,7 @@ function recoverLegacyTasks(): void {
 
 function resolveRestoreCategoryId(row: Record<string, unknown>): number {
   const original = getCategoryById(row.category_id as number)
-  if (original && !original.is_system) {
+  if (original?.kind === 'todo' && !original.is_system) {
     return original.id
   }
 
@@ -1122,9 +1191,7 @@ function resolveRestoreCategoryId(row: Record<string, unknown>): number {
     return findOrCreateVisibleCategory(name).id
   }
 
-  return findOrCreateVisibleCategory(
-    name === SYSTEM_CATEGORY_NAME ? RECOVERED_INBOX_NAME : '恢复任务'
-  ).id
+  return findOrCreateVisibleCategory('恢复任务').id
 }
 
 function restoreArchivedTaskTree(parentId: number, restoredAt: number): void {
@@ -1165,9 +1232,9 @@ export function getAllCategories(): Category[] {
   return (getStmts().getAllCategories.all() as Record<string, unknown>[]).map(mapCategory)
 }
 
-export function createCategory(name: string): Category {
-  assertCategoryNameAllowed(name)
-  const info = getStmts().createCategory.run(name)
+export function createCategory(name: string, kind: CategoryKind = 'todo'): Category {
+  assertCategoryNameAllowed(name, kind)
+  const info = getStmts().createCategory.run(name.trim(), kind)
   return getCategoryById(info.lastInsertRowid as number)!
 }
 
@@ -1177,9 +1244,9 @@ export function getCategoryById(id: number): Category | undefined {
 }
 
 export function updateCategory(id: number, name: string): void {
-  ensureCategoryMutable(id)
-  assertCategoryNameAllowed(name, id)
-  getStmts().updateCategory.run(name, id)
+  const category = ensureCategoryMutable(id)
+  assertCategoryNameAllowed(name, category.kind, id)
+  getStmts().updateCategory.run(name.trim(), id)
 }
 
 export function deleteCategory(id: number): void {
@@ -1314,6 +1381,7 @@ export function createSubTask(content: string, parentId: number): Task {
 }
 
 export function createTask(input: TaskCreateInput): Task {
+  if (getCategoryById(input.categoryId)?.kind !== 'todo') throw new Error('待办只能添加到待办分类')
   if (getCategoryById(input.categoryId)?.is_system) {
     throw new Error('待办只支持自定义分类')
   }
@@ -1384,7 +1452,8 @@ export function moveTaskToCategory(id: number, targetCategoryId: number): void {
     throw new Error(`Task ${id} is not a root task`)
   }
 
-  ensureCategoryMutable(targetCategoryId)
+  if (ensureCategoryMutable(targetCategoryId).kind !== 'todo')
+    throw new Error('待办只能移动到待办分类')
 
   const currentCategoryId = sourceTask.category_id as number
   if (currentCategoryId === targetCategoryId) {
@@ -1421,6 +1490,7 @@ export function restoreDeletedTask(id: number): void {
       insertTaskSnapshot(row)
     }
   })
+  deletedNote = undefined
   lastDeletedTasks = []
 }
 
@@ -1646,6 +1716,7 @@ export function deleteCompletedTasksBefore(timestamp: number): number {
 export function exportAllData(): BackupDataPayload {
   const categories = getAllCategories().map((category) => ({
     id: category.id,
+    kind: category.kind,
     name: category.name,
     is_system: category.is_system,
     order_index: category.order_index,
@@ -1694,13 +1765,28 @@ export function exportAllData(): BackupDataPayload {
 
   return {
     categories,
+    notes: readNotes(),
     tasks,
     archivedTasks
   }
 }
 
+function validateBackupCategories(payload: BackupDataPayload, merge = false) {
+  const categories = normalizeImportedCategories(payload.categories, merge)
+  const notes = payload.notes ?? []
+  assertUniqueIds(notes, 'notes')
+  const noteIds = new Set(categories.filter((c) => c.kind === 'note').map((c) => c.id))
+  if (
+    notes.some((n) => !noteIds.has(n.category_id)) ||
+    payload.tasks.some((t) => noteIds.has(t.category_id)) ||
+    payload.archivedTasks.some((t) => noteIds.has(t.category_id))
+  )
+    throw new Error('备份分类类型不匹配')
+  return { categories, notes }
+}
 export function importAllData(payload: BackupDataPayload): BackupImportSummary {
-  const categories = normalizeImportedCategories(payload.categories)
+  const { categories, notes } = validateBackupCategories(payload)
+  let importedNotes = 0
   const categoryIds = new Set(payload.categories.map((category) => category.id))
   const tasks = sortTaskSnapshots(payload.tasks)
   const archivedTasks = sortTaskSnapshots(payload.archivedTasks)
@@ -1712,6 +1798,7 @@ export function importAllData(payload: BackupDataPayload): BackupImportSummary {
   getDb().transaction(() => {
     const statements = getStmts()
 
+    getDb().prepare('DELETE FROM notes').run()
     statements.clearTasks.run()
     statements.clearArchivedTasks.run()
     statements.clearCategories.run()
@@ -1722,7 +1809,8 @@ export function importAllData(payload: BackupDataPayload): BackupImportSummary {
         category.name,
         category.order_index,
         category.created_at,
-        category.is_system ? 1 : 0
+        category.is_system ? 1 : 0,
+        category.kind
       )
     }
 
@@ -1730,6 +1818,10 @@ export function importAllData(payload: BackupDataPayload): BackupImportSummary {
       insertTaskSnapshot(task)
     }
 
+    for (const note of notes) {
+      insertNoteSnapshot(note)
+      importedNotes++
+    }
     // 原分类已删除的归档只保留名称快照，避免将来被同编号的新分类接收。
     const systemId = getSystemCategory()!.id
     for (const task of archivedTasks) {
@@ -1749,16 +1841,19 @@ export function importAllData(payload: BackupDataPayload): BackupImportSummary {
     }
   })()
 
+  deletedNote = undefined
   lastDeletedTasks = []
   return {
     categories: getAllCategories().length,
+    notes: importedNotes,
     tasks: tasks.length,
     archivedTasks: archivedTasks.length
   }
 }
 
 export function mergeImportData(payload: BackupDataPayload): BackupImportSummary {
-  const categories = normalizeImportedCategories(payload.categories)
+  const { categories, notes } = validateBackupCategories(payload, true)
+  let importedNotes = 0
   const categoryIds = new Set(payload.categories.map((category) => category.id))
   const tasks = sortTaskSnapshotsForMerge(payload.tasks)
   const archivedTasks = sortTaskSnapshots(payload.archivedTasks)
@@ -1772,6 +1867,14 @@ export function mergeImportData(payload: BackupDataPayload): BackupImportSummary
   getDb().transaction(() => {
     const { categoryIdMap, createdCount } = resolveMergedCategoryIds(categories, tasks)
     createdCategoryCount = createdCount
+    const existing = new Set(readNotes().map(noteKey))
+    for (const n of notes) {
+      const note = { ...n, category_id: categoryIdMap.get(n.category_id)! }
+      if (existing.has(noteKey(note))) continue
+      insertNoteSnapshot(note, true)
+      existing.add(noteKey(note))
+      importedNotes++
+    }
 
     const systemId = getSystemCategory()!.id
     let nextTaskId = getNextMergedTaskId()
@@ -1836,10 +1939,114 @@ export function mergeImportData(payload: BackupDataPayload): BackupImportSummary
     }
   })()
 
+  deletedNote = undefined
   lastDeletedTasks = []
   return {
     categories: createdCategoryCount,
+    notes: importedNotes,
     tasks: tasks.length,
     archivedTasks: archivedTasks.length
   }
+}
+
+function assertNoteCategory(id: number) {
+  if (ensureCategoryMutable(id).kind !== 'note') throw new Error('便签只能放入自定义便签分类')
+}
+function readNotes(where = '', params: (string | number)[] = [], limit = -1): Note[] {
+  const rows = getDb()
+    .prepare(
+      `SELECT * FROM notes ${where} ORDER BY is_pinned DESC,order_index DESC,id DESC LIMIT ?`
+    )
+    .all(...params, limit) as Note[]
+  return rows.map((n) => ({ ...n, is_pinned: Boolean(n.is_pinned) }))
+}
+function requireNote(id: number) {
+  const note = readNotes('WHERE id=?', [id])[0]
+  if (!note) throw new Error('便签不存在')
+  return note
+}
+function noteKey(n: Note) {
+  return JSON.stringify([
+    n.category_id,
+    n.content,
+    n.is_pinned,
+    n.order_index,
+    n.created_at,
+    n.updated_at
+  ])
+}
+function insertNoteSnapshot(n: Note, merge = false) {
+  assertNoteCategory(n.category_id)
+  getDb()
+    .prepare(
+      'INSERT INTO notes(id,content,category_id,is_pinned,order_index,created_at,updated_at) VALUES (?,?,?,?,?,?,?)'
+    )
+    .run(
+      merge ? null : n.id,
+      parseNoteContent(n.content),
+      n.category_id,
+      Number(n.is_pinned),
+      n.order_index,
+      n.created_at,
+      n.updated_at
+    )
+}
+export function getNotes(categoryId: number) {
+  return readNotes('WHERE category_id=?', [categoryId])
+}
+export function searchNotes({ query, categoryId, limit }: SearchTasksRequest) {
+  const pattern = '%' + escapeLikePattern(query) + '%'
+  return readNotes(
+    "WHERE content LIKE ? ESCAPE '\\'" + (categoryId ? ' AND category_id=?' : ''),
+    categoryId ? [pattern, categoryId] : [pattern],
+    limit
+  )
+}
+export function createNote({ content, categoryId }: NoteCreateInput) {
+  assertNoteCategory(categoryId)
+  const info = getDb()
+    .prepare(
+      'INSERT INTO notes(content,category_id,order_index) SELECT ?,?,COALESCE(MAX(order_index),0)+1 FROM notes WHERE category_id=?'
+    )
+    .run(parseNoteContent(content), categoryId, categoryId)
+  return requireNote(Number(info.lastInsertRowid))
+}
+export function updateNote(input: NoteUpdate) {
+  const n = requireNote(input.id)
+  getDb()
+    .prepare("UPDATE notes SET content=?,is_pinned=?,updated_at=strftime('%s','now') WHERE id=?")
+    .run(parseNoteContent(input.content ?? n.content), Number(input.is_pinned ?? n.is_pinned), n.id)
+}
+export function moveNoteToCategory(id: number, target: number) {
+  assertNoteCategory(target)
+  if (requireNote(id).category_id === target) return
+  getDb()
+    .prepare(
+      "UPDATE notes SET category_id=?,order_index=(SELECT COALESCE(MAX(order_index),0)+1 FROM notes WHERE category_id=?),updated_at=strftime('%s','now') WHERE id=?"
+    )
+    .run(target, target, id)
+}
+export function reorderNotes(ids: number[]) {
+  if (!ids.length) return
+  const first = requireNote(ids[0])
+  const group = getNotes(first.category_id).filter((n) => n.is_pinned === first.is_pinned)
+  const unique = new Set(ids)
+  if (
+    unique.size !== ids.length ||
+    group.length !== ids.length ||
+    group.some((n) => !unique.has(n.id))
+  )
+    throw new Error('只能在同一分类和置顶分组内排序')
+  const stmt = getDb().prepare('UPDATE notes SET order_index=? WHERE id=?')
+  getDb().transaction(() => ids.forEach((id, i) => stmt.run(ids.length - i, id)))()
+}
+export function deleteNote(id: number) {
+  const note = requireNote(id)
+  getDb().prepare('DELETE FROM notes WHERE id=?').run(id)
+  deletedNote = note
+}
+export function restoreDeletedNote(id: number) {
+  if (deletedNote?.id !== id) throw new Error('便签已无法恢复')
+  insertNoteSnapshot(deletedNote)
+  deletedNote = undefined
 }

@@ -73,7 +73,7 @@ watch(
   left: 0;
   right: 0;
   bottom: 0;
-  background-color: rgba(24, 24, 27, 0.26);
+  background-color: var(--scrim-dialog);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   z-index: $z-modal;
@@ -98,7 +98,7 @@ watch(
 .dialog-content {
   width: min(300px, 100%);
   max-width: 100%;
-  background: rgba(255, 255, 255, 0.94);
+  background: var(--surface-dialog);
   backdrop-filter: blur(24px) saturate(1.2);
   -webkit-backdrop-filter: blur(24px) saturate(1.2);
   border: 1px solid $border-color;
@@ -150,7 +150,7 @@ watch(
 
   &--confirm {
     background: $accent-color;
-    color: white;
+    color: var(--accent-on-ink);
 
     &:hover {
       background: $accent-hover;

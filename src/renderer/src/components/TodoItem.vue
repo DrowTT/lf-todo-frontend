@@ -258,6 +258,11 @@ const handlePriorityCycle = () => {
   void taskStore.updateTaskPriority(props.task.id, nextPriority.value)
 }
 
+function handleSubTaskDragSetData(dataTransfer: DataTransfer) {
+  dataTransfer.effectAllowed = 'move'
+  dataTransfer.setData('application/x-lf-todo-subtask', '1')
+}
+
 const onSubTaskDragStart = () => {
   dragStartSubTaskOrder.value = subTasks.value.map((subTask) => subTask.id)
 }
@@ -290,7 +295,7 @@ const onSubTaskDragEnd = async () => {
     @contextmenu="handleContextMenu"
   >
     <div class="card__row">
-      <div v-tooltip="'拖拽排序'" class="card__drag-handle">
+      <div class="card__drag-handle">
         <GripVertical :size="12" />
       </div>
 
@@ -454,8 +459,12 @@ const onSubTaskDragEnd = async () => {
               handle=".sub__drag-handle"
               ghost-class="sub--ghost"
               drag-class="sub--dragging"
+              fallback-class="sub--dragging"
+              :force-fallback="true"
+              :fallback-on-body="true"
               :animation="180"
               :disabled="isSubTaskDragDisabled"
+              :set-data="handleSubTaskDragSetData"
               class="card__sub-list"
               @start="onSubTaskDragStart"
               @end="onSubTaskDragEnd"
@@ -476,7 +485,7 @@ const onSubTaskDragEnd = async () => {
 @use '../styles/variables' as *;
 
 .card {
-  --card-action-fade-bg: #ffffff;
+  --card-action-fade-bg: var(--surface-panel);
 
   position: relative;
   background: transparent;
@@ -496,7 +505,7 @@ const onSubTaskDragEnd = async () => {
     right: 8px;
     bottom: -1px;
     height: 1px;
-    background: rgba(24, 24, 27, 0.05);
+    background: rgba(var(--ink-rgb), 0.05);
     pointer-events: none;
     transition: opacity 0.15s ease;
   }
@@ -517,8 +526,8 @@ const onSubTaskDragEnd = async () => {
   }
 
   &:hover {
-    --card-action-fade-bg: #f6f7f9;
-    background: #f6f7f9;
+    --card-action-fade-bg: var(--surface-row-hover);
+    background: var(--surface-row-hover);
 
     &::after {
       opacity: 0;
@@ -526,12 +535,12 @@ const onSubTaskDragEnd = async () => {
   }
 
   &--open {
-    --card-action-fade-bg: #ffffff;
+    --card-action-fade-bg: var(--surface-elevated);
     background: $bg-elevated;
-    border-color: rgba(24, 24, 27, 0.09);
+    border-color: var(--border-default);
     box-shadow:
-      0 2px 10px rgba(24, 24, 27, 0.045),
-      0 1px 2px rgba(24, 24, 27, 0.03);
+      0 2px 10px rgba(var(--shadow-rgb), 0.045),
+      0 1px 2px rgba(var(--shadow-rgb), 0.03);
 
     &::after {
       opacity: 0;
@@ -542,9 +551,9 @@ const onSubTaskDragEnd = async () => {
     }
 
     &:hover {
-      --card-action-fade-bg: #ffffff;
+      --card-action-fade-bg: var(--surface-elevated);
       background: $bg-elevated;
-      border-color: rgba(24, 24, 27, 0.13);
+      border-color: rgba(var(--ink-rgb), 0.13);
     }
   }
 
@@ -561,12 +570,12 @@ const onSubTaskDragEnd = async () => {
   }
 
   &--search-highlight {
-    --card-action-fade-bg: #ffffff;
+    --card-action-fade-bg: var(--surface-elevated);
     background: $bg-elevated;
-    border-color: rgba($signal-color, 0.34);
+    border-color: rgba(var(--accent-signal-rgb), 0.34);
     box-shadow:
-      0 0 0 1px rgba($signal-color, 0.14),
-      0 10px 24px rgba($signal-color, 0.09);
+      0 0 0 1px rgba(var(--accent-signal-rgb), 0.14),
+      0 10px 24px rgba(var(--accent-signal-rgb), 0.09);
     animation: card-search-highlight 1.6s ease;
 
     &::after {
@@ -616,10 +625,10 @@ const onSubTaskDragEnd = async () => {
 .card--dragging {
   opacity: 0.96;
   background: $bg-elevated;
-  border-color: rgba(24, 24, 27, 0.22);
+  border-color: rgba(var(--ink-rgb), 0.22);
   box-shadow:
-    0 12px 28px rgba(24, 24, 27, 0.12),
-    0 0 0 1px rgba(24, 24, 27, 0.1);
+    0 12px 28px rgba(var(--shadow-rgb), 0.12),
+    0 0 0 1px rgba(var(--ink-rgb), 0.1);
   z-index: 10;
   transition: none;
 
@@ -636,9 +645,9 @@ const onSubTaskDragEnd = async () => {
 
 .card--ghost {
   opacity: 0.35;
-  border: 1.5px dashed rgba(24, 24, 27, 0.22);
+  border: 1.5px dashed rgba(var(--ink-rgb), 0.22);
   box-shadow: none;
-  background: rgba(24, 24, 27, 0.02);
+  background: rgba(var(--ink-rgb), 0.02);
 
   &::after {
     opacity: 0;
@@ -651,7 +660,7 @@ const onSubTaskDragEnd = async () => {
   width: 17px;
   height: 17px;
   margin-top: 2px;
-  border: 1.5px solid rgba(24, 24, 27, 0.24);
+  border: 1.5px solid rgba(var(--ink-rgb), 0.24);
   border-radius: 50%;
   cursor: pointer;
   display: flex;
@@ -667,32 +676,32 @@ const onSubTaskDragEnd = async () => {
   padding: 0;
 
   &--high {
-    border-color: rgba($priority-high, 0.88);
-    background: rgba($priority-high, 0.07);
+    border-color: rgba(var(--priority-high-rgb), 0.88);
+    background: rgba(var(--priority-high-rgb), 0.07);
 
     &:hover:not(:disabled):not(.card__check--on) {
       border-color: $priority-high;
-      background: rgba($priority-high, 0.14);
+      background: rgba(var(--priority-high-rgb), 0.14);
     }
   }
 
   &--medium {
-    border-color: rgba($priority-medium, 0.8);
-    background: rgba($priority-medium, 0.055);
+    border-color: rgba(var(--priority-medium-rgb), 0.8);
+    background: rgba(var(--priority-medium-rgb), 0.055);
 
     &:hover:not(:disabled):not(.card__check--on) {
       border-color: $priority-medium;
-      background: rgba($priority-medium, 0.13);
+      background: rgba(var(--priority-medium-rgb), 0.13);
     }
   }
 
   &--low {
-    border-color: rgba($priority-low, 0.55);
+    border-color: rgba(var(--priority-low-rgb), 0.55);
     background: transparent;
 
     &:hover:not(:disabled):not(.card__check--on) {
       border-color: $priority-low;
-      background: rgba($priority-low, 0.1);
+      background: rgba(var(--priority-low-rgb), 0.1);
     }
   }
 
@@ -728,26 +737,26 @@ const onSubTaskDragEnd = async () => {
 @keyframes card-search-highlight {
   0% {
     box-shadow:
-      0 0 0 0 rgba($signal-color, 0.22),
-      0 0 0 1px rgba($signal-color, 0.2);
+      0 0 0 0 rgba(var(--accent-signal-rgb), 0.22),
+      0 0 0 1px rgba(var(--accent-signal-rgb), 0.2);
   }
 
   35% {
     box-shadow:
-      0 0 0 6px rgba($signal-color, 0),
-      0 10px 24px rgba($signal-color, 0.12),
-      0 0 0 1px rgba($signal-color, 0.22);
+      0 0 0 6px rgba(var(--accent-signal-rgb), 0),
+      0 10px 24px rgba(var(--accent-signal-rgb), 0.12),
+      0 0 0 1px rgba(var(--accent-signal-rgb), 0.22);
   }
 
   100% {
     box-shadow:
-      0 0 0 1px rgba($signal-color, 0.14),
-      0 10px 24px rgba($signal-color, 0.09);
+      0 0 0 1px rgba(var(--accent-signal-rgb), 0.14),
+      0 10px 24px rgba(var(--accent-signal-rgb), 0.09);
   }
 }
 
 .card__check-svg {
-  color: #ffffff;
+  color: var(--accent-on-ink);
 }
 
 .card__content {
@@ -781,7 +790,7 @@ const onSubTaskDragEnd = async () => {
   .card--done & {
     color: $text-muted;
     text-decoration: line-through;
-    text-decoration-color: rgba($text-muted, 0.45);
+    text-decoration-color: rgba(var(--text-muted-rgb), 0.45);
     font-weight: 400;
   }
 }
@@ -803,11 +812,11 @@ const onSubTaskDragEnd = async () => {
 .card__text-mark {
   padding: 0 2px;
   border-radius: 4px;
-  background: rgba($warning-color, 0.18);
+  background: rgba(var(--status-warning-rgb), 0.18);
   color: inherit;
 
   .card--done & {
-    background: rgba($warning-color, 0.12);
+    background: rgba(var(--status-warning-rgb), 0.12);
   }
 }
 
@@ -824,7 +833,7 @@ const onSubTaskDragEnd = async () => {
   display: block;
   border: none;
   border-radius: 0;
-  box-shadow: 0 1.5px 0 0 rgba($accent-color, 0.35);
+  box-shadow: 0 1.5px 0 0 rgba(var(--ink-rgb), 0.35);
   outline: none;
   box-sizing: border-box;
   resize: none;
@@ -837,7 +846,7 @@ const onSubTaskDragEnd = async () => {
 }
 
 .card__description-text {
-  color: #787883;
+  color: var(--text-description);
   font-size: 11.5px;
   line-height: 1.45;
   white-space: pre-line;
@@ -870,7 +879,7 @@ const onSubTaskDragEnd = async () => {
   font-size: $font-sm;
   font-family: inherit;
   line-height: 1.5;
-  box-shadow: 0 1.5px 0 0 rgba($accent-color, 0.24);
+  box-shadow: 0 1.5px 0 0 rgba(var(--ink-rgb), 0.24);
 
   &::placeholder {
     color: $text-muted;
@@ -969,7 +978,7 @@ const onSubTaskDragEnd = async () => {
 
   &:hover:not(:disabled) {
     color: $text-primary;
-    background: rgba(24, 24, 27, 0.06);
+    background: var(--accent-soft);
   }
 
   &:disabled {
@@ -983,7 +992,7 @@ const onSubTaskDragEnd = async () => {
 
     &:hover:not(:disabled) {
       color: $priority-high;
-      background: rgba($priority-high, 0.09);
+      background: rgba(var(--priority-high-rgb), 0.09);
     }
   }
 
@@ -992,7 +1001,7 @@ const onSubTaskDragEnd = async () => {
 
     &:hover:not(:disabled) {
       color: $priority-medium;
-      background: rgba($priority-medium, 0.09);
+      background: rgba(var(--priority-medium-rgb), 0.09);
     }
   }
 }
@@ -1031,7 +1040,7 @@ const onSubTaskDragEnd = async () => {
 .card__del {
   &:hover:not(:disabled) {
     color: $danger-color;
-    background: rgba($danger-color, 0.08);
+    background: rgba(var(--status-danger-rgb), 0.08);
   }
 }
 

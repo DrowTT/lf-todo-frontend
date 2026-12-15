@@ -1,9 +1,11 @@
 import { ElectronAPI } from '@electron-toolkit/preload'
+import type { ThemeMode } from '../shared/constants/theme'
 import type {
   ArchivedTaskGroup,
   AppInfo,
   AutoCleanupConfig,
   Category,
+  CategoryKind,
   CodexControlStatusEvent,
   PomodoroData,
   PomodoroSessionState,
@@ -40,9 +42,9 @@ interface API {
     onAlwaysOnTopChanged: (callback: (flag: boolean) => void) => () => void
     onMaximizedChanged: (callback: (flag: boolean) => void) => () => void
   }
-  db: {
+  db: import('../renderer/src/services/repositories/noteRepository').NoteRepository & {
     getCategories: () => Promise<Category[]>
-    createCategory: (name: string) => Promise<Category>
+    createCategory: (name: string, kind?: CategoryKind) => Promise<Category>
     updateCategory: (id: number, name: string) => Promise<void>
     deleteCategory: (id: number) => Promise<void>
     reorderCategories: (orderedIds: number[]) => Promise<void>
@@ -79,6 +81,8 @@ interface API {
     setCloseToTray: (enabled: boolean) => Promise<boolean>
     previewWindowOpacity: (opacity: number) => Promise<void>
     setWindowOpacity: (opacity: number) => Promise<number>
+    setThemeMode: (mode: ThemeMode) => Promise<ThemeMode>
+    onThemeModeChanged: (callback: (mode: ThemeMode) => void) => () => void
     setAutoCleanup: (config: AutoCleanupConfig) => Promise<AutoCleanupConfig>
     setPomodoroFocusDuration: (durationSeconds: number) => Promise<number>
     setPomodoroActiveSession: (

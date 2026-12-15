@@ -225,14 +225,14 @@ defineExpose({
     width: var(--expanded-max-size);
     max-width: var(--expanded-max-size);
     padding-right: 6px;
-    border-color: rgba(24, 24, 27, 0.14);
+    border-color: rgba(var(--ink-rgb), 0.14);
     background: $bg-elevated;
-    box-shadow: 0 1px 2px rgba(24, 24, 27, 0.04);
+    box-shadow: 0 1px 2px rgba(var(--shadow-rgb), 0.04);
 
     &:focus-within {
-      border-color: rgba(24, 24, 27, 0.3);
+      border-color: rgba(var(--ink-rgb), 0.3);
       background: $bg-elevated;
-      box-shadow: 0 0 0 3px rgba(24, 24, 27, 0.05);
+      box-shadow: 0 0 0 3px rgba(var(--ink-rgb), 0.05);
     }
   }
 

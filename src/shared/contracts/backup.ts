@@ -1,3 +1,4 @@
+import { parseCategoryKind, parseNotes } from './entities'
 import { DEFAULT_TASK_PRIORITY } from '../constants/task'
 import {
   BACKUP_FORMAT,
@@ -99,6 +100,7 @@ function parseBackupCategory(
 
   return {
     id: expectInteger(record.id, `${label}.id`, { min: 1 }),
+    kind: parseCategoryKind(record.kind),
     name: expectString(record.name, `${label}.name`, { trim: true, minLength: 1, maxLength: 64 }),
     is_system:
       record.is_system === undefined
@@ -230,6 +232,7 @@ function parseBackupDataRecord(
     categories: expectArray(record.categories, `${label}.categories`, (item, itemLabel) =>
       parseBackupCategory(item, itemLabel, mode)
     ),
+    notes: record.notes === undefined ? [] : parseNotes(record.notes),
     tasks: expectArray(record.tasks, `${label}.tasks`, (item, itemLabel) =>
       parseBackupTask(item, itemLabel, mode)
     ),
@@ -376,6 +379,7 @@ export function parseBackupImportResult(
       status,
       summary: {
         categories: expectInteger(summary.categories, `${label}.summary.categories`, { min: 0 }),
+        notes: summary.notes === undefined ? 0 : expectInteger(summary.notes, label, { min: 0 }),
         tasks: expectInteger(summary.tasks, `${label}.summary.tasks`, { min: 0 }),
         archivedTasks: expectInteger(summary.archivedTasks, `${label}.summary.archivedTasks`, {
           min: 0

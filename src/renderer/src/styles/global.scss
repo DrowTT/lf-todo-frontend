@@ -1,39 +1,143 @@
-/**
- * 全局样式入口 — 石墨极简（Monochrome Slate）主题
- */
+@use 'sass:color';
 @use './variables' as *;
 
+@function channels($value) {
+  @return color.channel($value, 'red'), color.channel($value, 'green'),
+    color.channel($value, 'blue');
+}
+
+@mixin palette-color($name, $value) {
+  --#{$name}: #{$value};
+  --#{$name}-rgb: #{channels($value)};
+}
+
+// 内嵌 SVG 不能继承 CSS 变量，在生成主题时让弧角与纸页、索引槽共用配色。
+@mixin notebook($panel, $rail, $edge) {
+  --surface-panel: #{$panel};
+  --surface-rail-slot: #{$rail};
+  --rail-edge: #{$edge};
+  --rail-fillet: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='7' height='8' viewBox='0 0 7 8'%3E%3Crect width='7' height='8' fill='rgb(#{channels($rail)})'/%3E%3Cpath d='M0 0 V8 H7 V7.5 A6.5 6.5 0 0 1 0.5 1 V0 Z' fill='rgb(#{channels($panel)})'/%3E%3Cpath d='M0.5 0 V1 A6.5 6.5 0 0 0 7 7.5' fill='none' stroke='#{$edge}' stroke-width='1'/%3E%3C/svg%3E");
+}
+
 :root {
-  --surface-canvas: #{$bg-deep};
-  --surface-panel: #{$bg-primary};
-  --surface-shell: #{$bg-sidebar};
-  --surface-rail: #{$bg-rail};
-  --surface-elevated: #{$bg-elevated};
-  --surface-hover: #{$bg-hover};
-  --surface-subtle: #{$bg-subtle};
+  @include notebook(#ffffff, #f4f4f6, rgba(24, 24, 27, 0.08));
+  --ink-rgb: 24, 24, 27;
+  --shadow-rgb: 24, 24, 27;
+  --surface-shell: #e4e7ec;
+  --surface-rail: #efeff1;
+  --surface-hover: var(--surface-subtle);
+  --surface-canvas: #f6f6f8;
+  --surface-elevated: #ffffff;
+  --surface-popover: rgba(255, 255, 255, 0.98);
+  --surface-menu: rgba(255, 255, 255, 0.9);
+  --surface-dialog: rgba(255, 255, 255, 0.94);
+  --surface-search: rgba(255, 255, 255, 0.97);
+  --surface-search-footer: rgba(246, 246, 248, 0.88);
+  --surface-row-hover: #f6f7f9;
+  --surface-subtle: rgba(24, 24, 27, 0.045);
+  --surface-segment-track: var(--surface-subtle);
+  --surface-segment-active: var(--surface-elevated);
+  --surface-switch-thumb: #ffffff;
+  --subtask-checked: var(--text-muted);
+  --subtask-checked-hover: var(--text-secondary);
+  --scrim-dialog: rgba(24, 24, 27, 0.26);
+  --scrim-search: rgba(24, 24, 27, 0.2);
 
-  --text-primary: #{$text-primary};
-  --text-secondary: #{$text-secondary};
-  --text-muted: #{$text-muted};
+  --text-primary: #18181b;
+  @include palette-color(text-secondary, #52525b);
+  @include palette-color(text-muted, #8e8e98);
+  --text-description: #787883;
+  --border-subtle: rgba(24, 24, 27, 0.06);
+  --border-default: rgba(24, 24, 27, 0.09);
+  --border-strong: rgba(24, 24, 27, 0.16);
+  --border-glass: rgba(24, 24, 27, 0.08);
+  --scrollbar-thumb: rgba(24, 24, 27, 0.14);
+  --scrollbar-thumb-hover: rgba(24, 24, 27, 0.28);
 
-  --border-subtle: #{$border-subtle};
-  --border-default: #{$border-color};
-  --border-strong: #{$border-light};
+  --accent-ink: var(--text-primary);
+  --accent-ink-hover: #27272a;
+  --accent-on-ink: #ffffff;
+  --accent-soft: rgba(var(--ink-rgb), 0.06);
+  @include palette-color(accent-signal, #4f46e5);
+  --accent-signal-hover: #4338ca;
+  --accent-signal-soft: rgba(var(--accent-signal-rgb), 0.08);
+  @include palette-color(status-success, #1f7a53);
+  @include palette-color(status-danger, #c83e3b);
+  @include palette-color(status-warning, #b56b14);
+  --status-pomodoro: #c2572d;
+  --status-danger-hover: #a62f2c;
+  --status-warning-hover: #92540d;
+  @include palette-color(priority-high, #c84b4b);
+  @include palette-color(priority-medium, #c47d2b);
+  @include palette-color(priority-low, #8b95a5);
+  --priority-low-text: rgba(113, 113, 122, 0.88);
 
-  --accent-ink: #{$accent-color};
-  --accent-ink-hover: #{$accent-hover};
-  --accent-soft: #{$accent-soft};
-  --accent-signal: #{$signal-color};
-  --accent-signal-soft: #{$signal-soft};
+  --surface-toast: rgba(24, 24, 27, 0.92);
+  --border-toast: rgba(255, 255, 255, 0.08);
+  --text-toast: #f4f4f6;
+  --toast-error: #f87171;
+  --toast-success: #4ade80;
+  --toast-info: rgba(255, 255, 255, 0.68);
+  --toast-action: rgba(255, 255, 255, 0.14);
+  --toast-action-hover: rgba(255, 255, 255, 0.24);
+  --surface-tooltip: #18181b;
+  --text-on-graphite: #ffffff;
+  --shadow-popover: 0 16px 40px -8px rgba(24, 24, 27, 0.14), 0 4px 12px -2px rgba(24, 24, 27, 0.06);
+}
 
-  --status-success: #{$success-color};
-  --status-danger: #{$danger-color};
-  --status-warning: #{$warning-color};
-  --status-pomodoro: #{$pomodoro-color};
+html[data-theme='dark'] {
+  @include notebook(#1c1d20, #141518, rgba(255, 255, 255, 0.1));
+  --ink-rgb: 255, 255, 255;
+  --shadow-rgb: 0, 0, 0;
+  --surface-shell: var(--surface-rail-slot);
+  --surface-rail: var(--surface-rail-slot);
+  --surface-canvas: #16171a;
+  --surface-elevated: #23252a;
+  --surface-popover: rgba(34, 36, 41, 0.96);
+  --surface-menu: var(--surface-popover);
+  --surface-dialog: var(--surface-popover);
+  --surface-search: var(--surface-popover);
+  --surface-search-footer: rgba(22, 23, 26, 0.88);
+  --surface-row-hover: #24262b;
+  --surface-subtle: rgba(255, 255, 255, 0.06);
+  --surface-segment-track: var(--surface-canvas);
+  --surface-segment-active: #35373e;
+  --surface-switch-thumb: var(--text-secondary);
+  --subtask-checked: var(--text-secondary);
+  --subtask-checked-hover: var(--text-primary);
+  --scrim-dialog: rgba(0, 0, 0, 0.46);
+  --scrim-search: rgba(0, 0, 0, 0.4);
 
-  --priority-high: #{$priority-high};
-  --priority-medium: #{$priority-medium};
-  --priority-low: #{$priority-low};
+  --text-primary: #f1f1f4;
+  @include palette-color(text-secondary, #a6a6b0);
+  @include palette-color(text-muted, #767682);
+  --text-description: #9696a2;
+  --border-subtle: rgba(255, 255, 255, 0.06);
+  --border-default: rgba(255, 255, 255, 0.1);
+  --border-strong: rgba(255, 255, 255, 0.18);
+  --border-glass: var(--border-default);
+  --scrollbar-thumb: rgba(255, 255, 255, 0.16);
+  --scrollbar-thumb-hover: rgba(255, 255, 255, 0.3);
+
+  --accent-ink-hover: #ffffff;
+  --accent-on-ink: #141518;
+  @include palette-color(accent-signal, #818cf8);
+  --accent-signal-hover: #a5afff;
+  @include palette-color(status-success, #34b37e);
+  @include palette-color(status-danger, #e06363);
+  @include palette-color(status-warning, #dfa04b);
+  --status-pomodoro: #e58b60;
+  --status-danger-hover: #f38a8a;
+  --status-warning-hover: #efb96e;
+  @include palette-color(priority-high, #e06363);
+  @include palette-color(priority-medium, #dfa04b);
+  @include palette-color(priority-low, #8e98a8);
+  --priority-low-text: var(--priority-low);
+
+  --surface-toast: rgba(50, 52, 59, 0.96);
+  --border-toast: var(--border-strong);
+  --surface-tooltip: #393b42;
+  --shadow-popover: 0 16px 40px -8px rgba(0, 0, 0, 0.48), 0 4px 12px -2px rgba(0, 0, 0, 0.24);
 }
 
 /* 全局重置 */
@@ -54,15 +158,8 @@ body {
 
 body {
   font-family:
-    -apple-system,
-    BlinkMacSystemFont,
-    'SF Pro Text',
-    'PingFang SC',
-    'Segoe UI',
-    'Microsoft YaHei',
-    'Noto Sans CJK SC',
-    'Source Han Sans SC',
-    sans-serif;
+    -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'PingFang SC', 'Segoe UI', 'Microsoft YaHei',
+    'Noto Sans CJK SC', 'Source Han Sans SC', sans-serif;
   font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
   font-optical-sizing: auto;
   -webkit-font-smoothing: antialiased;
@@ -73,6 +170,20 @@ body {
   font-size: $font-md;
 }
 
+html[data-theme-switching] {
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme]) body {
+    background: #16171a;
+  }
+}
+
 #app {
   width: 100%;
   height: 100%;
@@ -80,7 +191,7 @@ body {
 
 /* 文本选区颜色 */
 ::selection {
-  background: rgba($signal-color, 0.14);
+  background: rgba(var(--accent-signal-rgb), 0.14);
   color: $text-primary;
 }
 
@@ -100,13 +211,13 @@ body {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(24, 24, 27, 0.14);
+  background: var(--scrollbar-thumb);
   border-radius: 10px;
   transition: background $transition-normal;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(24, 24, 27, 0.28);
+  background: var(--scrollbar-thumb-hover);
 }
 
 /* 全局链接重置 */
@@ -130,6 +241,13 @@ ol {
 input,
 textarea {
   font-family: inherit;
+}
+
+/* SortableJS 指针拖拽克隆层（禁用原生 HTML5 拖拽后彻底消除 macOS 绿色 + 光标） */
+.sortable-fallback {
+  list-style: none !important;
+  pointer-events: none !important;
+  cursor: grabbing !important;
 }
 
 /* 空筛选框展开时临时让出顶部拖拽区，确保点击红绿灯所在标题栏也能直接收起筛选框 */

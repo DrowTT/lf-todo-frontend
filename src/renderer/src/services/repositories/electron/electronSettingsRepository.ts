@@ -7,6 +7,7 @@ import {
   parsePomodoroSessionState,
   parseQuickAddCommittedEvent,
   parseSettingsData,
+  parseThemeMode,
   parseUpdateStatusData,
   parseWindowOpacity
 } from '../../../../../shared/contracts/entities'
@@ -48,6 +49,12 @@ export function createElectronSettingsRepository(
       previewWindowOpacity: asyncNoop,
       async setWindowOpacity(opacity) {
         return parseWindowOpacity(opacity, 'settings:set-window-opacity.fallback')
+      },
+      async setThemeMode(mode) {
+        return parseThemeMode(mode, 'settings:set-theme-mode.fallback')
+      },
+      onThemeModeChanged() {
+        return noop
       },
       async setAutoCleanup(config) {
         return parseAutoCleanupConfig(config, 'settings:set-auto-cleanup.fallback')
@@ -123,6 +130,15 @@ export function createElectronSettingsRepository(
         await api.settings.setWindowOpacity(opacity),
         'settings:set-window-opacity.response'
       )
+    },
+    async setThemeMode(mode) {
+      return parseThemeMode(
+        await api.settings.setThemeMode(mode),
+        'settings:set-theme-mode.response'
+      )
+    },
+    onThemeModeChanged(callback) {
+      return api.settings.onThemeModeChanged(callback)
     },
     async setAutoCleanup(config) {
       return parseAutoCleanupConfig(

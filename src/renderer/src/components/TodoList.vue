@@ -35,7 +35,7 @@ const {
   close: closeTaskContextMenu,
   reposition: repositionTaskContextMenu
 } = useContextMenu<{ taskId: number }>()
-const { dragTaskId, dropHandled, dropCategoryId, startTaskMoveDrag, clearTaskMoveDrag } =
+const { dragTaskId, startTaskMoveDrag, resolvePointerDropCategoryId, clearTaskMoveDrag } =
   useTaskMoveDrag()
 
 const isArchivePane = computed(() => isArchiveTaskViewActive.value)
@@ -72,7 +72,7 @@ const taskMoveTargets = computed(() => {
   }
 
   return app.customCategories.value
-    .filter((category) => category.id !== task.category_id)
+    .filter((category) => category.kind !== 'note' && category.id !== task.category_id)
     .map((category) => ({
       id: category.id,
       label: category.name
@@ -125,10 +125,10 @@ const onDragStart = (event: { oldIndex?: number }) => {
   clearTaskMoveDrag()
 }
 
-const onDragEnd = async () => {
-  const wasDroppedToCategory = dropHandled.value
+const onDragEnd = async (event?: unknown) => {
   const draggedTaskId = dragTaskId.value
-  const targetCategoryId = dropCategoryId.value
+  const targetCategoryId = resolvePointerDropCategoryId(event)
+  const wasDroppedToCategory = targetCategoryId !== null
 
   if (!wasDroppedToCategory) {
     await app.reorderTasks(dragStartOrder.value)
@@ -137,14 +137,14 @@ const onDragEnd = async () => {
   clearTaskMoveDrag()
   dragStartOrder.value = []
 
-  if (wasDroppedToCategory && draggedTaskId !== null && targetCategoryId !== null) {
+  if (wasDroppedToCategory && draggedTaskId !== null) {
     await app.moveTaskToCategory(draggedTaskId, targetCategoryId)
   }
 }
 
 function handleTaskDragSetData(dataTransfer: DataTransfer) {
   dataTransfer.effectAllowed = 'move'
-  dataTransfer.setData('text/plain', 'lf-todo-task')
+  dataTransfer.setData('application/x-lf-todo-task', '1')
 }
 
 function handleFocusSearchRequested() {
@@ -288,6 +288,9 @@ onUnmounted(() => {
             handle=".card__drag-handle"
             ghost-class="card--ghost"
             drag-class="card--dragging"
+            fallback-class="card--dragging"
+            :force-fallback="true"
+            :fallback-on-body="true"
             :animation="200"
             :disabled="taskStore.isReorderingTasks"
             :sort="true"
@@ -371,11 +374,11 @@ onUnmounted(() => {
   }
 
   &:hover::-webkit-scrollbar-thumb {
-    background: rgba(24, 24, 27, 0.14);
+    background: var(--scrollbar-thumb);
   }
 
   &::-webkit-scrollbar-thumb:hover {
-    background: rgba(24, 24, 27, 0.28);
+    background: var(--scrollbar-thumb-hover);
   }
 }
 
@@ -404,18 +407,18 @@ onUnmounted(() => {
   align-items: center;
   justify-content: center;
   margin-bottom: 4px;
-  color: rgba(24, 24, 27, 0.22);
+  color: rgba(var(--ink-rgb), 0.22);
 }
 
 .todo-panel__empty-title {
-  color: rgba(24, 24, 27, 0.46);
+  color: rgba(var(--ink-rgb), 0.46);
   font-size: 13px;
   font-weight: 500;
   letter-spacing: 0.01em;
 }
 
 .todo-panel__empty-hint {
-  color: rgba(24, 24, 27, 0.3);
+  color: rgba(var(--ink-rgb), 0.3);
   font-size: 11.5px;
   line-height: 1.5;
 }

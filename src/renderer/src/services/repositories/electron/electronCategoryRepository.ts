@@ -6,8 +6,8 @@ export function createElectronCategoryRepository(api: Window['api']): CategoryRe
     async getCategories() {
       return parseCategories(await api.db.getCategories(), 'db:get-categories.response')
     },
-    async createCategory(name) {
-      return parseCategory(await api.db.createCategory(name), 'db:create-category.response')
+    async createCategory(name, kind) {
+      return parseCategory(await api.db.createCategory(name, kind), 'db:create-category.response')
     },
     async updateCategory(id, name) {
       await api.db.updateCategory(id, name)

@@ -1,6 +1,12 @@
 import type { AutoCleanupConfig, PomodoroSessionState } from '../types/models'
 import { expectBoolean, expectInteger } from './utils'
-import { parseAutoCleanupConfig, parsePomodoroSessionState, parseWindowOpacity } from './entities'
+import {
+  parseAutoCleanupConfig,
+  parsePomodoroSessionState,
+  parseThemeMode,
+  parseWindowOpacity
+} from './entities'
+import type { ThemeMode } from '../constants/theme'
 import { normalizePomodoroDurationSeconds } from '../constants/pomodoro'
 
 export function parseBooleanSetting(value: unknown, label = 'enabled'): boolean {
@@ -9,6 +15,10 @@ export function parseBooleanSetting(value: unknown, label = 'enabled'): boolean 
 
 export function parseSetWindowOpacityRequest(value: unknown, label = 'opacity'): number {
   return parseWindowOpacity(value, label)
+}
+
+export function parseSetThemeModeRequest(value: unknown, label = 'themeMode'): ThemeMode {
+  return parseThemeMode(value, label)
 }
 
 export function parseSetAutoCleanupRequest(value: unknown, label = 'payload'): AutoCleanupConfig {

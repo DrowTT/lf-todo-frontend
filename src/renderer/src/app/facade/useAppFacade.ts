@@ -2,6 +2,7 @@ import { computed } from 'vue'
 import { storeToRefs } from 'pinia'
 import { DEFAULT_TASK_PRIORITY } from '../../../../shared/constants/task'
 import type { TaskDueState, TaskPriority } from '../../../../shared/types/models'
+import { useNoteStore } from '../../store/note'
 import { useArchiveStore } from '../../store/archive'
 import { useAppSessionStore } from '../../store/appSession'
 import { useCategoryStore } from '../../store/category'
@@ -22,6 +23,7 @@ const UNDO_LABEL = '撤销'
 export function useAppFacade() {
   const appSessionStore = useAppSessionStore()
   const categoryStore = useCategoryStore()
+  const noteStore = useNoteStore()
   const taskStore = useTaskStore()
   const archiveStore = useArchiveStore()
   const globalSearchStore = useGlobalSearchStore()
@@ -57,7 +59,7 @@ export function useAppFacade() {
   }
 
   function isCurrentActiveTaskView(): boolean {
-    return activeTaskCategoryId.value !== null
+    return activeTaskCategoryId.value !== null && currentCategory.value?.kind !== 'note'
   }
 
   function selectTaskView(view: TaskView) {
@@ -84,6 +86,14 @@ export function useAppFacade() {
   async function fetchCurrentTaskPane() {
     const view = appSessionStore.selectedTaskView
 
+    const categoryId = activeTaskCategoryId.value
+    if (categoryId !== null && currentCategory.value?.kind === 'note') {
+      taskStore.clearTasks()
+      subTaskStore.reset()
+      await noteStore.load(categoryId)
+      return
+    }
+    noteStore.clear()
     if (isArchiveTaskView(view)) {
       taskStore.clearTasks()
       subTaskStore.reset()
@@ -91,7 +101,6 @@ export function useAppFacade() {
       return
     }
 
-    const categoryId = activeTaskCategoryId.value
     if (categoryId === null) {
       taskStore.clearTasks()
       subTaskStore.reset()
@@ -116,8 +125,8 @@ export function useAppFacade() {
     await fetchCurrentTaskPane()
   }
 
-  async function addCategory(name: string) {
-    const category = await categoryStore.addCategory(name)
+  async function addCategory(name: string, kind: 'todo' | 'note' = 'todo') {
+    const category = await categoryStore.addCategory(name, kind)
     await selectCategory(category.id)
   }
 

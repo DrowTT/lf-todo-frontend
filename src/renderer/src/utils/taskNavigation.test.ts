@@ -188,6 +188,8 @@ describe('任务视图恢复', () => {
     const list = mount(TodoList, options)
 
     try {
+      const draggable = rail.getComponent({ name: 'draggable' })
+      expect(draggable.vm.$attrs['fallback-tolerance']).toBeGreaterThan(0)
       expect(rail.findAll('.index-tab').map((tab) => tab.text())).toEqual(['工作', '生活'])
       expect(rail.find('button[aria-label="新建分类"]').exists()).toBe(true)
       expect(

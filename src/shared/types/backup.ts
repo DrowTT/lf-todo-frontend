@@ -1,10 +1,12 @@
-import type { TaskDuePrecision, TaskPriority } from './models'
+import type { CategoryKind, Note, TaskDuePrecision, TaskPriority } from './models'
 
 export const BACKUP_FORMAT = 'lf-todo-backup' as const
 export const BACKUP_VERSION = 1 as const
 export const BACKUP_READER_VERSION = 1 as const
 
+export type BackupNoteRecord = Note
 export interface BackupCategoryRecord {
+  kind: CategoryKind
   id: number
   name: string
   is_system: boolean
@@ -35,6 +37,7 @@ export interface BackupArchivedTaskRecord extends BackupTaskRecord {
 
 export interface BackupDataPayload {
   categories: BackupCategoryRecord[]
+  notes: BackupNoteRecord[]
   tasks: BackupTaskRecord[]
   archivedTasks: BackupArchivedTaskRecord[]
 }
@@ -54,6 +57,7 @@ export interface BackupEnvelope {
 
 export interface BackupImportSummary {
   categories: number
+  notes: number
   tasks: number
   archivedTasks: number
 }

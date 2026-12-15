@@ -91,7 +91,10 @@ async function handleRestore(ids: number[]) {
       return
     }
 
-    const restoredCategoryId = resolveRestoredCategoryId(restoredGroup, app.customCategories.value)
+    const restoredCategoryId = resolveRestoredCategoryId(
+      restoredGroup,
+      app.customCategories.value.filter((c) => c.kind !== 'note')
+    )
     if (!restoredCategoryId) {
       toast.show('待办已取消归档', 'success')
       return
@@ -364,18 +367,18 @@ onUnmounted(() => {
   }
 
   &__secondary-btn {
-    background: rgba(24, 24, 27, 0.045);
+    background: var(--surface-subtle);
     color: $text-secondary;
 
     &:hover:not(:disabled) {
       color: $text-primary;
-      background: rgba(24, 24, 27, 0.09);
+      background: var(--border-default);
     }
   }
 
   &__primary-btn {
     background: $accent-color;
-    color: #ffffff;
+    color: var(--accent-on-ink);
 
     &:hover:not(:disabled) {
       background: $accent-hover;
@@ -403,11 +406,11 @@ onUnmounted(() => {
     }
 
     &:hover::-webkit-scrollbar-thumb {
-      background: rgba(24, 24, 27, 0.14);
+      background: var(--scrollbar-thumb);
     }
 
     &::-webkit-scrollbar-thumb:hover {
-      background: rgba(24, 24, 27, 0.28);
+      background: var(--scrollbar-thumb-hover);
     }
   }
 
@@ -436,19 +439,19 @@ onUnmounted(() => {
     align-items: center;
     justify-content: center;
     margin-bottom: 4px;
-    color: rgba(24, 24, 27, 0.22);
+    color: rgba(var(--ink-rgb), 0.22);
   }
 
   &__empty-title {
     font-size: 13px;
     font-weight: 500;
-    color: rgba(24, 24, 27, 0.46);
+    color: rgba(var(--ink-rgb), 0.46);
     letter-spacing: 0.01em;
   }
 
   &__empty-hint {
     font-size: 11.5px;
-    color: rgba(24, 24, 27, 0.3);
+    color: rgba(var(--ink-rgb), 0.3);
     line-height: 1.5;
   }
 }

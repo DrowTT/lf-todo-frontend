@@ -9,6 +9,7 @@ import ConfirmDialog from './components/ConfirmDialog.vue'
 import GlobalSearchDialog from './components/GlobalSearchDialog.vue'
 import SettingsPanel from './components/SettingsPanel.vue'
 import ToastMessage from './components/ToastMessage.vue'
+import NoteList from './components/NoteList.vue'
 import TodoList from './components/TodoList.vue'
 import { useHotkeys } from './composables/useHotkeys'
 import TitleBar from './layout/TitleBar.vue'
@@ -123,16 +124,21 @@ onUnmounted(() => {
 
 <template>
   <div class="notebook-shell" :style="{ minWidth: `${MIN_MAIN_WINDOW_WIDTH}px` }">
-    <!-- 左侧完整通顶纯白便签纸页（红绿灯完整落在白纸上） -->
+    <!-- 左侧通顶纸页 -->
     <main class="notebook-sheet" :style="{ minWidth: `${MIN_TODO_WIDTH}px` }">
       <TitleBar @close-request="handleCloseRequest" />
       <div class="notebook-sheet__content">
-        <TodoList v-if="currentMainView === 'tasks'" />
+        <NoteList
+          v-if="currentMainView === 'tasks' && app.currentCategory.value?.kind === 'note'"
+          :key="app.currentCategory.value.id"
+          :category="app.currentCategory.value"
+        />
+        <TodoList v-else-if="currentMainView === 'tasks'" />
         <SettingsPanel v-else />
       </div>
     </main>
 
-    <!-- 右侧通顶哑光雾灰槽 + 圆润活页索引耳片（实体笔记本右翻直觉） -->
+    <!-- 右侧活页索引槽 -->
     <CategoryList />
 
     <ConfirmDialog
@@ -154,12 +160,11 @@ onUnmounted(() => {
   position: relative;
   display: flex;
   height: 100vh;
-  background: #e4e7ec;
+  background: var(--surface-shell);
   color: $text-primary;
   overflow: hidden;
 }
 
-/* 右侧完整纯白纸页，柔和微投影压在雾灰书脊上 */
 .notebook-sheet {
   position: relative;
   z-index: 2;

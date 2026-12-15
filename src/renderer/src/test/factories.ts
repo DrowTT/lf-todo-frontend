@@ -1,4 +1,5 @@
 import { vi } from 'vitest'
+import type { ThemeMode } from '../../../shared/constants/theme'
 import type { App } from 'vue'
 import { createPinia, setActivePinia } from 'pinia'
 import { installAppRuntime, type AppRuntime } from '../app/runtime'
@@ -14,6 +15,7 @@ import type {
 export function createCategory(overrides: Partial<Category> = {}): Category {
   return {
     id: 1,
+    kind: 'todo',
     name: '暂存区',
     is_system: true,
     order_index: 0,
@@ -119,6 +121,16 @@ export function installTestRuntime(
   const categoryRepository = options.categoryRepository ?? createCategoryRepository()
   const runtime: AppRuntime = {
     repositories: {
+      note: {
+        getNotes: vi.fn().mockResolvedValue([]),
+        searchNotes: vi.fn().mockResolvedValue([]),
+        createNote: vi.fn(),
+        updateNote: vi.fn(),
+        deleteNote: vi.fn(),
+        restoreDeletedNote: vi.fn(),
+        moveNoteToCategory: vi.fn(),
+        reorderNotes: vi.fn()
+      },
       task: taskRepository,
       category: categoryRepository,
       settings: createSettingsRepository()
@@ -152,6 +164,8 @@ function createSettingsRepository(): SettingsRepository {
     setCloseToTray: vi.fn(),
     previewWindowOpacity: vi.fn().mockResolvedValue(undefined),
     setWindowOpacity: vi.fn(async (opacity: number) => opacity),
+    setThemeMode: vi.fn(async (mode: ThemeMode) => mode),
+    onThemeModeChanged: vi.fn(() => vi.fn()),
     setAutoCleanup: vi.fn(),
     setPomodoroFocusDuration: vi.fn(),
     setPomodoroActiveSession: vi.fn(),

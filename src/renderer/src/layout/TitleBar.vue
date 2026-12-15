@@ -295,8 +295,8 @@ onUnmounted(() => {
   white-space: nowrap;
 
   &--changed {
-    border-color: rgba($success-color, 0.24);
-    background: rgba($success-color, 0.08);
+    border-color: rgba(var(--status-success-rgb), 0.24);
+    background: rgba(var(--status-success-rgb), 0.08);
     color: $success-color;
   }
 }
@@ -343,11 +343,11 @@ onUnmounted(() => {
   }
 
   &--active {
-    background: rgba(24, 24, 27, 0.08);
+    background: rgba(var(--ink-rgb), 0.08);
     color: $text-primary;
 
     &:hover {
-      background: rgba(24, 24, 27, 0.12);
+      background: rgba(var(--ink-rgb), 0.12);
     }
   }
 }
@@ -386,7 +386,7 @@ onUnmounted(() => {
 
   &--close:hover {
     background: $danger-color;
-    color: #ffffff;
+    color: var(--accent-on-ink);
   }
 }
 </style>

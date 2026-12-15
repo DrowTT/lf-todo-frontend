@@ -25,6 +25,8 @@ vi.mock('better-sqlite3', () => {
 
     prepare(sql: string) {
       mockState.preparedSql.push(sql)
+      if (sql.includes('SELECT * FROM categories WHERE id'))
+        return { get: () => ({ id: 7, name: '工作', kind: 'todo', is_system: 0 }) }
 
       if (sql.includes('INSERT INTO tasks (content, category_id, order_index')) {
         return {

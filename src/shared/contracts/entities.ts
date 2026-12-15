@@ -3,6 +3,8 @@ import type {
   AppInfo,
   AutoCleanupConfig,
   Category,
+  CategoryKind,
+  Note,
   CodexControlStatus,
   CodexControlStatusEvent,
   PomodoroData,
@@ -14,6 +16,12 @@ import type {
   Task,
   UpdateStatusData
 } from '../types/models'
+import {
+  DEFAULT_THEME_MODE,
+  isThemeMode,
+  THEME_MODE_VALUES,
+  type ThemeMode
+} from '../constants/theme'
 import {
   DEFAULT_WINDOW_OPACITY,
   MAX_WINDOW_OPACITY,
@@ -33,10 +41,11 @@ import { parseNullableTaskDuePrecision, parseTaskPriority } from './taskFields'
 
 export function parseCategory(value: unknown, label = 'category'): Category {
   const record = expectRecord(value, label)
-  assertAllowedKeys(record, ['id', 'name', 'is_system', 'order_index', 'created_at'], label)
+  assertAllowedKeys(record, ['kind', 'id', 'name', 'is_system', 'order_index', 'created_at'], label)
 
   return {
     id: expectInteger(record.id, `${label}.id`, { min: 1 }),
+    kind: parseCategoryKind(record.kind),
     name: expectString(record.name, `${label}.name`, { trim: true, minLength: 1, maxLength: 64 }),
     is_system: expectBoolean(record.is_system, `${label}.is_system`),
     order_index: expectInteger(record.order_index, `${label}.order_index`, { min: 0 }),
@@ -389,11 +398,18 @@ export function parseWindowOpacity(value: unknown, label: string): number {
   return normalizeWindowOpacity(value)
 }
 
+export function parseThemeMode(value: unknown, label: string): ThemeMode {
+  if (!isThemeMode(value)) {
+    throw new ContractError(`${label} 必须是 ${THEME_MODE_VALUES.join('、')} 之一`)
+  }
+  return value
+}
+
 export function parseSettingsData(value: unknown, label = 'settings'): SettingsData {
   const record = expectRecord(value, label)
   assertAllowedKeys(
     record,
-    ['autoLaunch', 'closeToTray', 'windowOpacity', 'autoCleanup', 'pomodoro'],
+    ['autoLaunch', 'closeToTray', 'windowOpacity', 'themeMode', 'autoCleanup', 'pomodoro'],
     label
   )
 
@@ -404,10 +420,16 @@ export function parseSettingsData(value: unknown, label = 'settings'): SettingsD
       record.windowOpacity === undefined
         ? DEFAULT_WINDOW_OPACITY
         : parseWindowOpacity(record.windowOpacity, `${label}.windowOpacity`),
+    themeMode:
+      record.themeMode === undefined
+        ? DEFAULT_THEME_MODE
+        : parseThemeMode(record.themeMode, `${label}.themeMode`),
     autoCleanup: parseAutoCleanupConfig(record.autoCleanup, `${label}.autoCleanup`),
     pomodoro: parsePomodoroData(record.pomodoro, `${label}.pomodoro`)
   }
 }
+
+export { parseSettingsData as parseAppSettings }
 
 export function parseAppInfo(value: unknown, label = 'appInfo'): AppInfo {
   const record = expectRecord(value, label)
@@ -497,4 +519,34 @@ export function parseUpdateStatusData(value: unknown, label = 'updateStatus'): U
     default:
       throw new Error(`${label}.status must be a supported updater status`)
   }
+}
+
+export function parseCategoryKind(value: unknown = 'todo'): CategoryKind {
+  if (value !== 'todo' && value !== 'note') throw new Error('分类类型无效')
+  return value
+}
+export function parseNoteContent(value: unknown): string {
+  const content = expectString(value, '便签正文', { maxLength: 5000 })
+  if (!content.trim()) throw new Error('便签内容不能为空')
+  return content
+}
+export function parseNote(value: unknown, label = 'note'): Note {
+  const r = expectRecord(value, label)
+  assertAllowedKeys(
+    r,
+    ['id', 'category_id', 'content', 'order_index', 'is_pinned', 'created_at', 'updated_at'],
+    label
+  )
+  return {
+    id: expectInteger(r.id, label, { min: 1 }),
+    category_id: expectInteger(r.category_id, label, { min: 1 }),
+    content: parseNoteContent(r.content),
+    is_pinned: expectBoolean(r.is_pinned, label),
+    order_index: expectInteger(r.order_index, label, { min: 0 }),
+    created_at: expectInteger(r.created_at, label, { min: 0 }),
+    updated_at: expectInteger(r.updated_at, label, { min: 0 })
+  }
+}
+export function parseNotes(value: unknown, label = 'notes'): Note[] {
+  return expectArray(value, label, parseNote)
 }

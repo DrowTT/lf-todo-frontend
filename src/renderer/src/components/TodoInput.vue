@@ -153,11 +153,11 @@ watch(priority, (value) => {
     align-items: center;
     gap: 6px;
     padding: 4px 0 7px;
-    border-bottom: 1px solid rgba(24, 24, 27, 0.09);
+    border-bottom: 1px solid var(--border-default);
     transition: border-color $transition-fast;
 
     &:focus-within {
-      border-bottom-color: rgba(24, 24, 27, 0.34);
+      border-bottom-color: rgba(var(--ink-rgb), 0.34);
 
       .todo-input__lead-icon {
         color: $text-primary;
@@ -179,6 +179,7 @@ watch(priority, (value) => {
   &__field {
     flex: 1;
     min-width: 0;
+    display: block;
     background: transparent;
     color: $text-primary;
     font-size: $font-md;
@@ -189,7 +190,7 @@ watch(priority, (value) => {
     resize: none;
     overflow: hidden;
     font-family: inherit;
-    line-height: 1.5;
+    line-height: 20px;
 
     &::placeholder {
       color: $text-muted;
@@ -218,7 +219,7 @@ watch(priority, (value) => {
     border: none;
     border-radius: 6px;
     background: $accent-color;
-    color: #ffffff;
+    color: var(--accent-on-ink);
     cursor: pointer;
     transition:
       background-color $transition-fast,

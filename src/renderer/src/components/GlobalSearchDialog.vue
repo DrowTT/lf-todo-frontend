@@ -2,7 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { CheckCircle2, Command, FolderSearch, Loader2, Search } from 'lucide-vue-next'
-import type { Task } from '../../../shared/types/models'
+import type { Task, Note } from '../../../shared/types/models'
 import { useAppFacade } from '../app/facade/useAppFacade'
 import { useGlobalSearchStore, type GlobalSearchScope } from '../store/globalSearch'
 import { buildSearchHighlightParts, buildSearchSnippet } from '../utils/searchHighlight'
@@ -34,12 +34,12 @@ const { selectedTaskView, activeTaskCategoryId: currentCategoryId, currentCatego
 const canSearchCurrentScope = computed(() => currentCategoryId.value !== null)
 const currentCategoryLabel = computed(() => currentCategory.value?.name ?? '未选择分类')
 const currentScopeLabel = computed(() =>
-  canSearchCurrentScope.value
-    ? `当前分类 · ${currentCategoryLabel.value}`
-    : '当前分类'
+  canSearchCurrentScope.value ? `当前分类 · ${currentCategoryLabel.value}` : '当前分类'
 )
 const activeDescendantId = computed(() =>
-  selectedTask.value ? `global-search-option-${selectedTask.value.id}` : undefined
+  selectedTask.value
+    ? `global-search-option-${'is_pinned' in selectedTask.value ? 'note-' : ''}${selectedTask.value.id}`
+    : undefined
 )
 const scopeOptions = computed<{ value: GlobalSearchScope; label: string; disabled: boolean }[]>(
   () => [
@@ -50,7 +50,7 @@ const scopeOptions = computed<{ value: GlobalSearchScope; label: string; disable
     },
     {
       value: 'all',
-      label: '全部任务库',
+      label: '全部',
       disabled: false
     }
   ]
@@ -61,11 +61,11 @@ const panelHint = computed(() => {
       return `正在“${currentCategoryLabel.value}”中搜索`
     }
 
-    return '正在全部任务库中搜索'
+    return '正在全部中搜索'
   }
 
   if (isLoading.value) {
-    return '正在查找匹配任务...'
+    return '正在查找匹配内容...'
   }
 
   if (results.value.length === 0) {
@@ -75,13 +75,16 @@ const panelHint = computed(() => {
   return `找到 ${results.value.length} 条结果`
 })
 
-const getTaskDescription = (task: Task) => task.description?.trim() ?? ''
-const getTaskDescriptionPreview = (task: Task) =>
+const getTaskDescription = (task: Task | Note) =>
+  'description' in task ? (task.description?.trim() ?? '') : ''
+const getTaskDescriptionPreview = (task: Task | Note) =>
   buildSearchSnippet(getTaskDescription(task), query.value)
-const shouldShowDescription = (task: Task) => Boolean(getTaskDescription(task))
-const getSubTaskMatchPreviews = (task: Task) =>
-  (task.search_subtask_matches ?? []).map((content) => buildSearchSnippet(content, query.value, 28))
-const shouldShowSubTaskMatches = (task: Task) => getSubTaskMatchPreviews(task).length > 0
+const shouldShowDescription = (task: Task | Note) => Boolean(getTaskDescription(task))
+const getSubTaskMatchPreviews = (task: Task | Note) =>
+  ('search_subtask_matches' in task ? (task.search_subtask_matches ?? []) : []).map((content) =>
+    buildSearchSnippet(content, query.value, 28)
+  )
+const shouldShowSubTaskMatches = (task: Task | Note) => getSubTaskMatchPreviews(task).length > 0
 
 let searchTimer: ReturnType<typeof setTimeout> | null = null
 let restoreFocusTarget: HTMLElement | null = null
@@ -156,11 +159,11 @@ function restoreFocus() {
   restoreFocusTarget = null
 }
 
-function getDueLabel(task: Task): string {
-  return hasTaskDue(task) ? formatTaskDueLabel(task) : ''
+function getDueLabel(task: Task | Note): string {
+  return 'due_at' in task && hasTaskDue(task) ? formatTaskDueLabel(task) : ''
 }
 
-function getTaskCategoryLabel(task: Task): string {
+function getTaskCategoryLabel(task: Task | Note): string {
   return app.categoryStore.findCustomCategory(task.category_id)?.name ?? '未知分类'
 }
 
@@ -169,9 +172,14 @@ function closeDialog() {
   restoreFocus()
 }
 
-async function activateTask(task: Task) {
+async function activateTask(task: Task | Note) {
   globalSearchStore.close()
   restoreFocusTarget = null
+  if ('is_pinned' in task) {
+    await app.selectCategory(task.category_id)
+    globalSearchStore.pendingRevealNoteId = task.id
+    return
+  }
   await app.revealTask(task.id, task.category_id)
   await nextTick()
 }
@@ -316,7 +324,9 @@ watch(selectedTask, (task) => {
   if (!task) return
 
   nextTick(() => {
-    const option = document.getElementById(`global-search-option-${task.id}`)
+    const option = document.getElementById(
+      `global-search-option-${'is_pinned' in task ? 'note-' : ''}${task.id}`
+    )
     option?.scrollIntoView({
       block: 'nearest'
     })
@@ -359,7 +369,7 @@ onBeforeUnmount(() => {
                 <Search :size="16" />
               </div>
               <div class="global-search__headline-text">
-                <h2 id="global-search-title" class="global-search__title">搜索任务</h2>
+                <h2 id="global-search-title" class="global-search__title">搜索待办和便签</h2>
                 <p :id="descriptionId" class="global-search__subtitle">
                   {{ panelHint }}
                 </p>
@@ -388,7 +398,7 @@ onBeforeUnmount(() => {
               :value="query"
               type="text"
               class="global-search__input"
-              placeholder="输入关键词搜索任务内容"
+              placeholder="输入关键词搜索待办和便签内容"
               role="combobox"
               :aria-expanded="results.length > 0"
               :aria-controls="listboxId"
@@ -416,7 +426,7 @@ onBeforeUnmount(() => {
 
             <div v-else-if="results.length === 0" class="global-search__placeholder">
               <Search :size="18" />
-              <span>没有找到匹配任务，试试更短的关键词</span>
+              <span>没有找到匹配内容，试试更短的关键词</span>
             </div>
 
             <ul
@@ -428,8 +438,8 @@ onBeforeUnmount(() => {
             >
               <li
                 v-for="(task, index) in results"
-                :id="`global-search-option-${task.id}`"
-                :key="task.id"
+                :id="`global-search-option-${'is_pinned' in task ? 'note-' : ''}${task.id}`"
+                :key="`${'is_pinned' in task ? 'note' : 'task'}-${task.id}`"
                 class="global-search__option"
                 :class="{ 'global-search__option--active': index === selectedIndex }"
                 role="option"
@@ -441,7 +451,12 @@ onBeforeUnmount(() => {
                 <div class="global-search__option-main">
                   <div class="global-search__option-title">
                     <template
-                      v-for="(part, partIndex) in buildSearchHighlightParts(task.content, query)"
+                      v-for="(part, partIndex) in buildSearchHighlightParts(
+                        'is_pinned' in task
+                          ? buildSearchSnippet(task.content, query)
+                          : task.content,
+                        query
+                      )"
                       :key="`${task.id}-${partIndex}`"
                     >
                       <mark v-if="part.matched" class="global-search__mark">{{ part.text }}</mark>
@@ -484,10 +499,16 @@ onBeforeUnmount(() => {
                     </div>
                   </div>
                   <div class="global-search__option-meta">
+                    <span class="global-search__meta-chip">{{
+                      'is_pinned' in task ? '便签' : '待办'
+                    }}</span>
                     <span class="global-search__meta-chip">
                       {{ getTaskCategoryLabel(task) }}
                     </span>
-                    <span v-if="task.is_completed" class="global-search__meta-chip">
+                    <span
+                      v-if="'is_completed' in task && task.is_completed"
+                      class="global-search__meta-chip"
+                    >
                       <CheckCircle2 :size="12" />
                       已完成
                     </span>
@@ -523,7 +544,7 @@ onBeforeUnmount(() => {
   position: fixed;
   inset: 0;
   z-index: $z-modal;
-  background: rgba(24, 24, 27, 0.2);
+  background: var(--scrim-search);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
 }
@@ -536,7 +557,7 @@ onBeforeUnmount(() => {
   overflow: hidden;
   border: 1px solid $border-color;
   border-radius: 20px;
-  background: rgba($bg-elevated, 0.97);
+  background: var(--surface-search);
   box-shadow: $shadow-popover;
 
   &:focus {
@@ -624,12 +645,12 @@ onBeforeUnmount(() => {
 .global-search__scope-chip--active {
   border-color: $accent-color;
   background: $accent-color;
-  color: #ffffff;
+  color: var(--accent-on-ink);
 
   &:hover:not(:disabled) {
     border-color: $accent-hover;
     background: $accent-hover;
-    color: #ffffff;
+    color: var(--accent-on-ink);
   }
 }
 
@@ -730,7 +751,7 @@ onBeforeUnmount(() => {
 .global-search__option-description {
   display: -webkit-box;
   margin-top: 3px;
-  color: rgba($text-secondary, 0.78);
+  color: rgba(var(--text-secondary-rgb), 0.78);
   font-size: $font-sm;
   line-height: 1.55;
   word-break: break-word;
@@ -752,7 +773,7 @@ onBeforeUnmount(() => {
   align-items: baseline;
   gap: 6px;
   min-width: 0;
-  color: rgba($text-secondary, 0.76);
+  color: rgba(var(--text-secondary-rgb), 0.76);
   font-size: $font-sm;
   line-height: 1.5;
 }
@@ -788,7 +809,7 @@ onBeforeUnmount(() => {
   gap: 4px;
   padding: 4px 8px;
   border-radius: 999px;
-  background: rgba($bg-deep, 0.88);
+  background: var(--surface-search-footer);
   color: $text-muted;
   font-size: 11px;
 }
@@ -796,7 +817,7 @@ onBeforeUnmount(() => {
 .global-search__mark {
   padding: 0 2px;
   border-radius: 4px;
-  background: rgba($warning-color, 0.18);
+  background: rgba(var(--status-warning-rgb), 0.18);
   color: $text-primary;
 }
 

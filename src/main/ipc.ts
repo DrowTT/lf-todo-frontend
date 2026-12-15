@@ -1,10 +1,14 @@
 import { ipcMain } from 'electron'
+import { parseCategoryKind } from '../shared/contracts/entities'
 import * as db from './db/database'
 import {
   parseArchiveCompletedTaskIdsRequest,
   parseArchiveTaskRequest,
   parseCreateSubTaskRequest,
   parseCreateTaskRequest,
+  parseNoteId,
+  parseCreateNoteRequest,
+  parseUpdateNoteRequest,
   parseMoveTaskToCategoryRequest,
   parseQuickAddSubmitRequest,
   parseReorderCategoriesRequest,
@@ -24,9 +28,42 @@ interface RegisterIpcHandlersOptions {
 
 export function registerIpcHandlers(options: RegisterIpcHandlersOptions = {}): void {
   ipcMain.handle('db:get-categories', () => db.getAllCategories())
-  ipcMain.handle('db:create-category', (_event, name: unknown) =>
+  ipcMain.handle('db:get-notes', (_event, value: unknown) => {
+    const input = parseNoteId(value, 'db:get-notes.request')
+    return db.getNotes(input)
+  })
+  ipcMain.handle('db:create-note', (_event, value: unknown) => {
+    const input = parseCreateNoteRequest(value, 'db:create-note.request')
+    return db.createNote(input)
+  })
+  ipcMain.handle('db:update-note', (_event, value: unknown) => {
+    const input = parseUpdateNoteRequest(value, 'db:update-note.request')
+    return db.updateNote(input)
+  })
+  ipcMain.handle('db:delete-note', (_event, value: unknown) => {
+    const input = parseNoteId(value, 'db:delete-note.request')
+    return db.deleteNote(input)
+  })
+  ipcMain.handle('db:restore-deleted-note', (_event, value: unknown) => {
+    const input = parseNoteId(value, 'db:restore-deleted-note.request')
+    return db.restoreDeletedNote(input)
+  })
+  ipcMain.handle('db:move-note-to-category', (_event, value: unknown) => {
+    const input = parseMoveTaskToCategoryRequest(value, 'db:move-note-to-category.request')
+    return db.moveNoteToCategory(input.id, input.targetCategoryId)
+  })
+  ipcMain.handle('db:reorder-notes', (_event, value: unknown) => {
+    const input = parseReorderTasksRequest(value, 'db:reorder-notes.request')
+    return db.reorderNotes(input.orderedIds)
+  })
+  ipcMain.handle('db:search-notes', (_event, value: unknown) => {
+    const input = parseSearchTasksRequest(value, 'db:search-notes.request')
+    return db.searchNotes(input)
+  })
+  ipcMain.handle('db:create-category', (_event, name: unknown, kind: unknown) =>
     db.createCategory(
-      expectString(name, 'db:create-category.request.name', { trim: true, minLength: 1 })
+      expectString(name, 'db:create-category.request.name', { trim: true, minLength: 1 }),
+      parseCategoryKind(kind)
     )
   )
   ipcMain.handle('db:update-category', (_event, id: unknown, name: unknown) =>
@@ -65,10 +102,14 @@ export function registerIpcHandlers(options: RegisterIpcHandlersOptions = {}): v
         ? db.getCategoryById(request.categoryId)
         : db
             .getAllCategories()
-            .find((item) => item.name.trim().toLocaleLowerCase() === normalizedCategoryName)
+            .find(
+              (item) =>
+                !item.is_system && item.name.trim().toLocaleLowerCase() === normalizedCategoryName
+            )
     if (request.categoryId !== null && !category) {
       throw new Error('quick-add:submit.request.categoryId does not exist')
     }
+    if (category?.kind === 'note') throw new Error('快速添加暂不支持便签分类')
     if (category?.is_system) {
       throw new Error('快速添加只支持自定义分类')
     }
@@ -80,7 +121,8 @@ export function registerIpcHandlers(options: RegisterIpcHandlersOptions = {}): v
           trim: true,
           minLength: 1,
           maxLength: 64
-        })
+        }),
+        'todo'
       )
     const task = db.createTask({
       content: request.content,

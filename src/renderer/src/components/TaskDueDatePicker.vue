@@ -866,7 +866,7 @@ function unbindGlobalListeners() {
     color: $text-secondary;
 
     &:hover:not(:disabled) {
-      background: rgba(24, 24, 27, 0.06);
+      background: var(--accent-soft);
       color: $text-primary;
     }
   }
@@ -882,7 +882,7 @@ function unbindGlobalListeners() {
     color: $text-secondary;
 
     &:hover:not(:disabled) {
-      background: rgba(24, 24, 27, 0.08);
+      background: rgba(var(--ink-rgb), 0.08);
       color: $text-primary;
     }
   }
@@ -901,13 +901,13 @@ function unbindGlobalListeners() {
       background: $signal-soft;
 
       &:hover:not(:disabled) {
-        background: rgba($signal-color, 0.14);
+        background: rgba(var(--accent-signal-rgb), 0.14);
         color: $signal-hover;
       }
     }
 
     &.due-trigger--input:hover:not(:disabled) {
-      background: rgba($signal-color, 0.06);
+      background: rgba(var(--accent-signal-rgb), 0.06);
       color: $signal-hover;
     }
   }
@@ -916,17 +916,17 @@ function unbindGlobalListeners() {
     color: $warning-color;
 
     &.due-trigger--meta {
-      background: rgba($warning-color, 0.1);
+      background: rgba(var(--status-warning-rgb), 0.1);
 
       &:hover:not(:disabled) {
-        background: rgba($warning-color, 0.16);
-        color: #92540d;
+        background: rgba(var(--status-warning-rgb), 0.16);
+        color: var(--status-warning-hover);
       }
     }
 
     &.due-trigger--input:hover:not(:disabled) {
-      background: rgba($warning-color, 0.06);
-      color: #92540d;
+      background: rgba(var(--status-warning-rgb), 0.06);
+      color: var(--status-warning-hover);
     }
   }
 
@@ -934,17 +934,17 @@ function unbindGlobalListeners() {
     color: $danger-color;
 
     &.due-trigger--meta {
-      background: rgba($danger-color, 0.08);
+      background: rgba(var(--status-danger-rgb), 0.08);
 
       &:hover:not(:disabled) {
-        background: rgba($danger-color, 0.14);
-        color: #a62f2c;
+        background: rgba(var(--status-danger-rgb), 0.14);
+        color: var(--status-danger-hover);
       }
     }
 
     &.due-trigger--input:hover:not(:disabled) {
-      background: rgba($danger-color, 0.05);
-      color: #a62f2c;
+      background: rgba(var(--status-danger-rgb), 0.05);
+      color: var(--status-danger-hover);
     }
   }
 
@@ -955,7 +955,7 @@ function unbindGlobalListeners() {
       background: $bg-subtle;
 
       &:hover:not(:disabled) {
-        background: rgba(24, 24, 27, 0.08);
+        background: rgba(var(--ink-rgb), 0.08);
         color: $text-secondary;
       }
     }
@@ -989,7 +989,7 @@ function unbindGlobalListeners() {
   padding: 10px 11px;
   border-radius: 13px;
   border: 1px solid $border-color;
-  background: rgba(255, 255, 255, 0.98);
+  background: var(--surface-popover);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
   box-shadow: $shadow-popover;
@@ -1023,18 +1023,18 @@ function unbindGlobalListeners() {
     color $transition-fast;
 
   &:hover {
-    background: rgba(24, 24, 27, 0.09);
+    background: var(--border-default);
     color: $text-primary;
   }
 
   &--active {
     background: $accent-color;
-    color: #ffffff;
+    color: var(--accent-on-ink);
     font-weight: 600;
 
     &:hover {
       background: $accent-hover;
-      color: #ffffff;
+      color: var(--accent-on-ink);
     }
   }
 }
@@ -1153,7 +1153,7 @@ function unbindGlobalListeners() {
   }
 
   &--muted {
-    color: rgba(24, 24, 27, 0.28);
+    color: rgba(var(--ink-rgb), 0.28);
 
     &:hover {
       color: $text-secondary;
@@ -1166,12 +1166,12 @@ function unbindGlobalListeners() {
 
   &--selected {
     background: $accent-color;
-    color: #ffffff;
+    color: var(--accent-on-ink);
     font-weight: 600;
 
     &:hover {
       background: $accent-hover;
-      color: #ffffff;
+      color: var(--accent-on-ink);
     }
   }
 }
@@ -1186,7 +1186,7 @@ function unbindGlobalListeners() {
 
   .calendar__cell--selected &,
   .calendar__picker-cell--selected & {
-    background: #ffffff;
+    background: var(--accent-on-ink);
   }
 }
 
@@ -1226,12 +1226,12 @@ function unbindGlobalListeners() {
 
   &--selected {
     background: $accent-color;
-    color: #ffffff;
+    color: var(--accent-on-ink);
     font-weight: 600;
 
     &:hover {
       background: $accent-hover;
-      color: #ffffff;
+      color: var(--accent-on-ink);
     }
   }
 }
@@ -1286,7 +1286,7 @@ function unbindGlobalListeners() {
   position: absolute;
   inset: 0;
   border-radius: 999px;
-  background: rgba(24, 24, 27, 0.16);
+  background: var(--border-strong);
   transition: background-color $transition-fast;
 
   &::after {
@@ -1297,8 +1297,8 @@ function unbindGlobalListeners() {
     width: 12px;
     height: 12px;
     border-radius: 50%;
-    background: #ffffff;
-    box-shadow: 0 1px 2px rgba(24, 24, 27, 0.2);
+    background: var(--surface-switch-thumb);
+    box-shadow: 0 1px 2px rgba(var(--shadow-rgb), 0.2);
     transition: transform $transition-fast;
   }
 }
@@ -1307,6 +1307,7 @@ function unbindGlobalListeners() {
   background: $accent-color;
 
   &::after {
+    background: var(--accent-on-ink);
     transform: translateX(12px);
   }
 }
@@ -1339,18 +1340,18 @@ function unbindGlobalListeners() {
     color $transition-fast;
 
   &:hover {
-    background: rgba(24, 24, 27, 0.08);
+    background: rgba(var(--ink-rgb), 0.08);
     color: $text-primary;
   }
 
   &--active {
     background: $accent-color;
-    color: #ffffff;
+    color: var(--accent-on-ink);
     font-weight: 600;
 
     &:hover {
       background: $accent-hover;
-      color: #ffffff;
+      color: var(--accent-on-ink);
     }
   }
 }
@@ -1384,7 +1385,7 @@ function unbindGlobalListeners() {
   transition: border-color $transition-fast;
 
   &:focus {
-    border-color: rgba(24, 24, 27, 0.36);
+    border-color: rgba(var(--ink-rgb), 0.36);
   }
 }
 
@@ -1415,7 +1416,7 @@ function unbindGlobalListeners() {
 
   &:hover {
     color: $danger-color;
-    background: rgba($danger-color, 0.08);
+    background: rgba(var(--status-danger-rgb), 0.08);
   }
 }
 
@@ -1438,7 +1439,7 @@ function unbindGlobalListeners() {
 
   &--primary {
     background: $accent-color;
-    color: #ffffff;
+    color: var(--accent-on-ink);
 
     &:hover:not(:disabled) {
       background: $accent-hover;

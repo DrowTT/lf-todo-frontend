@@ -8,6 +8,8 @@ import QuickAddApp from './QuickAddApp.vue'
 import { createAppRuntime, installAppRuntime } from './app/runtime'
 import { tooltipDirective } from './directives/tooltip'
 import { useAppSessionStore } from './store/appSession'
+import { useSettingsStore } from './store/settings'
+import { initializeTheme } from './utils/theme'
 
 const rendererMode = new URLSearchParams(window.location.search).get('mode')
 const RootComponent = rendererMode === 'quick-add' ? QuickAddApp : App
@@ -40,6 +42,9 @@ vueApp.config.errorHandler = (error, _instance, info) => {
 installAppRuntime(vueApp, runtime)
 vueApp.use(pinia)
 vueApp.directive('tooltip', tooltipDirective)
+
+const settingsStore = useSettingsStore(pinia)
+vueApp.onUnmount(initializeTheme(() => settingsStore.themeMode))
 
 if (rendererMode !== 'quick-add') {
   // Recover sync session state before the first render so view selection and drafts

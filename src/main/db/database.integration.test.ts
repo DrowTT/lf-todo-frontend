@@ -175,6 +175,7 @@ describe('任务恢复和迁移', () => {
       expect(db.getAllCategories()).toHaveLength(1)
       db.closeDatabase()
       const legacy = new Database(path)
+      legacy.exec('DROP TABLE notes; ALTER TABLE categories DROP COLUMN kind')
       legacy.pragma('user_version = 13')
       legacy
         .prepare('INSERT INTO tasks (content,category_id,due_at) VALUES (?,?,?)')
@@ -185,6 +186,7 @@ describe('任务恢复和迁移', () => {
       legacy.close()
       db.initDatabaseAtPath(path)
       const payload = backup()
+      expect(payload.categories.every((c) => c.kind === 'todo')).toBe(true)
       const [task] = parseTasks(db.getAllTasks())
       expect(task.due_precision).toBe('datetime')
       expect(db.getCategoryById(task.category_id)?.is_system).toBe(false)
@@ -265,4 +267,113 @@ describe('MCP 写入', () => {
       apply([{ type: 'move_task', id: root.id, targetCategoryName: '暂存区' }])
     ).rejects.toThrow()
   })
+})
+
+it('分类全局判重，便签保留正文、分组、移动和撤销快照', () => {
+  const todo = db.createCategory('Work')
+  const a = db.createCategory('Memo', 'note')
+  const b = db.createCategory('其他', 'note')
+  expect(() => db.createCategory(' WORK ', 'note')).toThrow('已存在同名的待办分类「WORK」')
+  expect(() => db.createCategory(' memo ')).toThrow('已存在同名的便签分类「memo」')
+  expect(() => db.createCategory('暂存区', 'note')).toThrow(
+    '「暂存区」为系统保留分类名，请换一个名称'
+  )
+  expect(() => db.updateCategory(todo.id, 'memo')).toThrow('同名的便签分类')
+  db.updateCategory(a.id, 'MEMO')
+  expect(() => db.createCategory(' WORK ')).toThrow('同名的待办分类')
+  expect(() => db.updateCategory(b.id, ' memo ')).toThrow('同名的便签分类')
+  expect(() => db.createCategory('暂存区')).toThrow('系统保留')
+  expect(() => create(a.id)).toThrow('待办分类')
+  expect(() => db.moveTaskToCategory(create(todo.id).id, a.id)).toThrow('待办分类')
+  expect(() => db.createNote({ content: 'x', categoryId: todo.id })).toThrow()
+  expect(() => db.createNote({ content: ' ', categoryId: a.id })).toThrow()
+  const first = db.createNote({ content: '  行一\n  行二', categoryId: a.id })
+  const second = db.createNote({ content: '二', categoryId: a.id })
+  db.reorderNotes([first.id, second.id])
+  expect(db.getNotes(a.id)[0].content).toBe('  行一\n  行二')
+  db.updateNote({ id: second.id, is_pinned: true, content: '100%' })
+  expect(db.getNotes(a.id)[0].id).toBe(second.id)
+  expect(() => db.reorderNotes([first.id, second.id])).toThrow()
+  expect(() => db.moveNoteToCategory(second.id, todo.id)).toThrow()
+  db.moveNoteToCategory(second.id, b.id)
+  const snapshot = db.getNotes(b.id)
+  expect(db.searchNotes({ query: '%', categoryId: null, limit: 24 })).toEqual(snapshot)
+  db.deleteNote(second.id)
+  expect(db.getNotes(b.id)).toEqual([])
+  db.restoreDeletedNote(second.id)
+  expect(db.getNotes(b.id)).toEqual(snapshot)
+  db.deleteCategory(b.id)
+  expect(db.getNotes(b.id)).toEqual([])
+})
+it('便签备份覆盖和合并隔离同名分类并兼容旧版', () => {
+  const old = JSON.parse(JSON.stringify(buildBackupEnvelope(db.exportAllData(), '1')))
+  delete old.data.notes
+  delete old.data.categories[0].kind
+  expect(parseBackupImportPayload(old)).toMatchObject({ notes: [], categories: [{ kind: 'todo' }] })
+  const c = db.createCategory('工作', 'note')
+  db.createNote({ content: '记录', categoryId: c.id })
+  const data = backup()
+  reset()
+  expect(db.importAllData(data).notes).toBe(1)
+  expect(backup()).toEqual(data)
+  reset()
+  db.createCategory('其他')
+  expect(db.mergeImportData(data).notes).toBe(1)
+  expect(db.mergeImportData(data).notes).toBe(0)
+  expect(db.getCategoryById(backup().notes[0].category_id)?.kind).toBe('note')
+})
+
+it('覆盖拒绝跨类型重名，合并对同名便签自动编号且不污染待办', () => {
+  const c = db.createCategory('项目', 'note')
+  db.createNote({ categoryId: c.id, content: '资料' })
+  const data = backup()
+  const conflict = {
+    ...data,
+    categories: [...data.categories, { ...c, id: 99, kind: 'todo' as const, name: ' 项目 ' }]
+  }
+  expect(() => db.importAllData(conflict)).toThrow(/duplicate name/)
+  expect(backup()).toEqual(data)
+  reset()
+  const todo = db.createCategory('项目')
+  db.createCategory('项目（便签）')
+  db.createCategory('项目（便签） 2', 'note')
+  expect(db.mergeImportData(data).notes).toBe(1)
+  const [n] = backup().notes
+  expect(db.getCategoryById(n.category_id)).toMatchObject({ name: '项目（便签） 3', kind: 'note' })
+  expect(db.getNotes(todo.id)).toEqual([])
+})
+it('归档原分类被同名便签占用时恢复到独立待办分类', () => {
+  const c = db.createCategory('项目')
+  const task = create(c.id)
+  db.setTaskCompleted(task.id, true)
+  db.archiveTask(task.id)
+  db.deleteCategory(c.id)
+  db.createCategory('项目', 'note')
+  expect(db.restoreArchivedTasks([task.id])).toBe(1)
+  expect(db.getCategoryById(db.getTaskById(task.id)!.category_id)).toMatchObject({
+    name: '项目（待办）',
+    kind: 'todo'
+  })
+})
+it('旧版同名便签分类升级保留编号和便签', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'lf-name-'))
+  try {
+    const file = join(dir, 'legacy.db')
+    db.closeDatabase()
+    db.initDatabaseAtPath(file)
+    const c = db.createCategory('记录', 'note')
+    const note = db.createNote({ categoryId: c.id, content: '原文' })
+    db.createCategory('工作')
+    db.closeDatabase()
+    const legacy = new Database(file)
+    legacy.prepare('UPDATE categories SET name=? WHERE id=?').run('工作', c.id)
+    legacy.pragma('user_version = 15')
+    legacy.close()
+    db.initDatabaseAtPath(file)
+    expect(db.getCategoryById(c.id)?.name).toBe('工作（便签）')
+    expect(db.getNotes(c.id)).toEqual([note])
+  } finally {
+    db.closeDatabase()
+    rmSync(dir, { recursive: true, force: true })
+  }
 })

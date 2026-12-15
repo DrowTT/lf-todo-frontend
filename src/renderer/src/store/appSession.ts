@@ -16,6 +16,7 @@ type TaskDraftScopeKey = string | number | null
 interface SessionSnapshot {
   currentMainView: MainView
   selectedTaskView: TaskView
+  noteDrafts: Record<string, string>
   taskDrafts: Record<string, string>
   taskDueDrafts: Record<string, TaskDueState>
   taskPriorityDrafts: Record<string, TaskPriority>
@@ -41,6 +42,7 @@ function loadSnapshot(): SessionSnapshot {
   return {
     currentMainView: parsed.currentMainView === 'settings' ? 'settings' : 'tasks',
     selectedTaskView,
+    noteDrafts: parsed.noteDrafts ?? {},
     taskDrafts: parsed.taskDrafts ?? {},
     taskDueDrafts: normalizeTaskDueDrafts(parsed.taskDueDrafts),
     taskPriorityDrafts: normalizeTaskPriorityDrafts(parsed.taskPriorityDrafts),
@@ -111,6 +113,7 @@ export const useAppSessionStore = defineStore('appSession', () => {
   const hydrated = ref(false)
   const currentMainView = ref<MainView>('tasks')
   const selectedTaskView = ref<TaskView>(createCategoryTaskView(null))
+  const noteDrafts = ref<Record<string, string>>({})
   const taskDrafts = ref<Record<string, string>>({})
   const taskDueDrafts = ref<Record<string, TaskDueState>>({})
   const taskPriorityDrafts = ref<Record<string, TaskPriority>>({})
@@ -120,6 +123,7 @@ export const useAppSessionStore = defineStore('appSession', () => {
     const snapshot: SessionSnapshot = {
       currentMainView: currentMainView.value,
       selectedTaskView: selectedTaskView.value,
+      noteDrafts: noteDrafts.value,
       taskDrafts: taskDrafts.value,
       taskDueDrafts: taskDueDrafts.value,
       taskPriorityDrafts: taskPriorityDrafts.value,
@@ -134,6 +138,7 @@ export const useAppSessionStore = defineStore('appSession', () => {
     const snapshot = loadSnapshot()
     currentMainView.value = snapshot.currentMainView
     selectedTaskView.value = snapshot.selectedTaskView
+    noteDrafts.value = snapshot.noteDrafts
     taskDrafts.value = snapshot.taskDrafts
     taskDueDrafts.value = snapshot.taskDueDrafts
     taskPriorityDrafts.value = snapshot.taskPriorityDrafts
@@ -148,6 +153,26 @@ export const useAppSessionStore = defineStore('appSession', () => {
 
   function setSelectedTaskView(view: TaskView) {
     selectedTaskView.value = view
+    persist()
+  }
+
+  function getNoteDraft(scopeKey: TaskDraftScopeKey) {
+    if (scopeKey === null) return ''
+    return noteDrafts.value[String(scopeKey)] ?? ''
+  }
+
+  function setNoteDraft(scopeKey: TaskDraftScopeKey, content: string) {
+    if (scopeKey === null) return
+
+    const key = String(scopeKey)
+    if (content) {
+      noteDrafts.value = { ...noteDrafts.value, [key]: content }
+    } else if (key in noteDrafts.value) {
+      const next = { ...noteDrafts.value }
+      delete next[key]
+      noteDrafts.value = next
+    }
+
     persist()
   }
 
@@ -265,6 +290,7 @@ export const useAppSessionStore = defineStore('appSession', () => {
     hydrated,
     currentMainView,
     selectedTaskView,
+    noteDrafts,
     taskDrafts,
     taskDueDrafts,
     taskPriorityDrafts,
@@ -272,6 +298,8 @@ export const useAppSessionStore = defineStore('appSession', () => {
     hydrate,
     setCurrentMainView,
     setSelectedTaskView,
+    getNoteDraft,
+    setNoteDraft,
     getTaskDraft,
     setTaskDraft,
     clearTaskDraft,

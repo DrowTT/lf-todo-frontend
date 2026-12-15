@@ -84,8 +84,8 @@ onUnmounted(() => {
   z-index: 950;
   padding: 4px 8px;
   border-radius: 6px;
-  background: $accent-color;
-  color: #ffffff;
+  background: var(--surface-tooltip);
+  color: var(--text-on-graphite);
   font-size: 11px;
   font-weight: 500;
   line-height: 1.35;
@@ -94,8 +94,8 @@ onUnmounted(() => {
   pointer-events: none;
   user-select: none;
   box-shadow:
-    0 4px 12px rgba(24, 24, 27, 0.16),
-    0 1px 2px rgba(24, 24, 27, 0.1);
+    0 4px 12px rgba(var(--shadow-rgb), 0.16),
+    0 1px 2px rgba(var(--shadow-rgb), 0.1);
 }
 
 .app-tooltip-enter-active {

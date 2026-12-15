@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import draggable from 'vuedraggable'
+import { useNoteStore } from '../store/note'
 import { Plus } from 'lucide-vue-next'
 import type { Category } from '../../../shared/types/models'
 import { useAppFacade } from '../app/facade/useAppFacade'
@@ -35,6 +36,48 @@ const {
 const categoryDragStartOrder = ref<number[]>([])
 
 // 窄书脊内新建/重命名弹出紧贴页签右侧的轻量化小输入泡
+const notes = useNoteStore()
+const editorKind = ref<Category['kind']>('todo')
+const submitting = ref(false)
+function acceptsNote(c: Category) {
+  return !!notes.dragged && c.kind === 'note' && c.id !== notes.dragged.category_id
+}
+const hoverNoteCategoryId = ref<number | null>(null)
+watch(
+  () => notes.dragged,
+  () => {
+    hoverNoteCategoryId.value = null
+  }
+)
+function dragOver(e: DragEvent, c: Category) {
+  if (notes.dragged) {
+    hoverNoteCategoryId.value = acceptsNote(c) ? c.id : null
+    if (hoverNoteCategoryId.value !== null) e.preventDefault()
+  } else if (c.kind !== 'note') {
+    if (e.type === 'dragenter') handleTaskDragEnter(e, c.id)
+    else handleTaskDragOver(e, c.id)
+  }
+}
+function dragLeave(e: DragEvent, c: Category) {
+  if (!notes.dragged) return handleTaskDragLeave(e, c.id)
+  if (
+    e.relatedTarget instanceof Node &&
+    e.currentTarget instanceof Node &&
+    e.currentTarget.contains(e.relatedTarget)
+  )
+    return
+  if (hoverNoteCategoryId.value === c.id) hoverNoteCategoryId.value = null
+}
+function drop(e: DragEvent, c: Category) {
+  hoverNoteCategoryId.value = null
+  if (notes.dragged) {
+    if (acceptsNote(c)) {
+      e.preventDefault()
+      void notes.move(notes.dragged.id, c.id)
+    }
+    notes.dragged = null
+  } else if (c.kind !== 'note') handleTaskDrop(e, c.id)
+}
 const editorMode = ref<'create' | 'rename' | null>(null)
 const editorCategoryId = ref<number | null>(null)
 const editorName = ref('')
@@ -57,14 +100,13 @@ const isCategoryDragDisabled = computed(
 const contextMenuStyle = computed(() => ({
   left: `${contextMenu.value.x}px`,
   top: `${contextMenu.value.y}px`,
-  maxHeight:
-    contextMenu.value.maxHeight === null ? undefined : `${contextMenu.value.maxHeight}px`,
+  maxHeight: contextMenu.value.maxHeight === null ? undefined : `${contextMenu.value.maxHeight}px`,
   maxWidth: contextMenu.value.maxWidth === null ? undefined : `${contextMenu.value.maxWidth}px`
 }))
 
 function positionEditorNextTo(anchor: HTMLElement | null): void {
   const popoverWidth = 204
-  const popoverHeight = 40
+  const popoverHeight = editorMode.value === 'create' ? 76 : 40
 
   if (!anchor) {
     editorPosition.value = {
@@ -85,6 +127,7 @@ function positionEditorNextTo(anchor: HTMLElement | null): void {
 }
 
 async function openCreateEditor() {
+  editorKind.value = 'todo'
   editorMode.value = 'create'
   editorCategoryId.value = null
   editorName.value = ''
@@ -114,19 +157,16 @@ async function confirmEditor() {
   const mode = editorMode.value
   const targetId = editorCategoryId.value
   const trimmed = editorName.value.trim()
-  closeEditor()
-
-  if (!trimmed) {
-    return
-  }
-
-  if (mode === 'create') {
-    await app.addCategory(trimmed)
-    return
-  }
-
-  if (mode === 'rename' && targetId !== null) {
-    await app.updateCategory(targetId, trimmed)
+  if (!trimmed || submitting.value) return
+  submitting.value = true
+  try {
+    if (mode === 'create') await app.addCategory(trimmed, editorKind.value)
+    if (mode === 'rename' && targetId !== null) await app.updateCategory(targetId, trimmed)
+    closeEditor()
+  } catch {
+    editorInputRef.value?.focus()
+  } finally {
+    submitting.value = false
   }
 }
 
@@ -169,9 +209,13 @@ const handleDeleteCategory = async () => {
     return
   }
 
-  const confirmed = await confirm('确认删除该分类及其所有待办吗？')
+  const confirmed = await confirm(
+    category.kind === 'note'
+      ? '确认删除该便签分类及其所有便签吗？'
+      : '确认删除该分类及其所有待办吗？'
+  )
   if (confirmed) {
-    await app.deleteCategory(contextMenu.value.data)
+    await app.deleteCategory(category.id)
   }
 
   closeContextMenu()
@@ -188,6 +232,11 @@ const handleRenameClick = async () => {
 
   closeContextMenu()
   await openRenameEditor(category)
+}
+
+function handleCategoryDragSetData(dataTransfer: DataTransfer) {
+  dataTransfer.effectAllowed = 'move'
+  dataTransfer.setData('application/x-lf-todo-category', '1')
 }
 
 function handleCategoryDragStart() {
@@ -246,28 +295,41 @@ onUnmounted(() => {
         class="index-rail__group"
         ghost-class="index-tab--ghost"
         drag-class="index-tab--dragging"
+        fallback-class="index-tab--dragging"
+        :force-fallback="true"
+        :fallback-tolerance="8"
+        :fallback-on-body="true"
         :animation="180"
         :disabled="isCategoryDragDisabled"
+        :set-data="handleCategoryDragSetData"
         @start="handleCategoryDragStart"
         @end="handleCategoryDragEnd"
       >
         <template #item="{ element: category }">
           <li
             class="index-tab"
+            :aria-label="`${category.name}（${category.kind === 'note' ? '便签' : '待办'}）`"
             :class="{
+              'index-tab--note': category.kind === 'note',
               'index-tab--active':
                 currentMainView === 'tasks' && activeTaskCategoryId === category.id,
-              'index-tab--drop-target': hoverCategoryId === category.id,
-              'index-tab--drop-disabled': isDraggingTask && dragSourceCategoryId === category.id,
+              'index-tab--drop-target':
+                (category.kind !== 'note' && hoverCategoryId === category.id) ||
+                hoverNoteCategoryId === category.id,
+              'index-tab--drop-disabled':
+                (isDraggingTask &&
+                  (category.kind === 'note' || dragSourceCategoryId === category.id)) ||
+                (!!notes.dragged && !acceptsNote(category)),
               'index-tab--reordering': app.categoryStore.isReorderingCategories
             }"
+            :data-category-kind="category.kind"
             :data-category-drop-id="category.id"
             @click="handleSelectCategory(category.id)"
             @contextmenu="handleCategoryContextMenu($event, category)"
-            @dragenter="handleTaskDragEnter($event, category.id)"
-            @dragover="handleTaskDragOver($event, category.id)"
-            @dragleave="handleTaskDragLeave($event, category.id)"
-            @drop="handleTaskDrop($event, category.id)"
+            @dragenter="dragOver($event, category)"
+            @dragover="dragOver($event, category)"
+            @dragleave="dragLeave($event, category)"
+            @drop="drop($event, category)"
           >
             <span class="index-tab__label">{{ category.name }}</span>
           </li>
@@ -296,6 +358,17 @@ onUnmounted(() => {
         :style="{ top: `${editorPosition.top}px`, left: `${editorPosition.left}px` }"
         @click.stop
       >
+        <div v-if="editorMode === 'create'" class="kind-switch">
+          <button
+            v-for="kind in ['todo', 'note'] as const"
+            :key="kind"
+            type="button"
+            :aria-pressed="editorKind === kind"
+            @click="editorKind = kind"
+          >
+            {{ kind === 'todo' ? '待办' : '便签' }}
+          </button>
+        </div>
         <input
           ref="editorInputRef"
           v-model="editorName"
@@ -338,7 +411,7 @@ onUnmounted(() => {
 <style scoped lang="scss">
 @use '../styles/variables' as *;
 
-/* 右侧极简模切索引槽 — 纯净冷浅雾底 + 1px 发丝分界线，仅选中项以一体内凹弧角融入白纸 */
+/* 右侧极简模切索引槽 — 选中项以一体内凹弧角融入纸页 */
 .index-rail {
   position: relative;
   display: flex;
@@ -347,7 +420,7 @@ onUnmounted(() => {
   flex-shrink: 0;
   height: 100%;
   min-height: 0;
-  background: #f4f4f6;
+  background: var(--surface-rail-slot);
   user-select: none;
   box-sizing: border-box;
   z-index: 3;
@@ -359,7 +432,7 @@ onUnmounted(() => {
     top: 0;
     bottom: 0;
     width: 1px;
-    background: rgba(24, 24, 27, 0.08);
+    background: var(--rail-edge);
     pointer-events: none;
     z-index: 1;
   }
@@ -402,8 +475,10 @@ onUnmounted(() => {
   gap: 6px;
 }
 
-/* 索引标签：未选中时无框轻量化竖排文字，选中时化为带上下内凹弧角的一体纯白模切耳片 */
+/* 索引标签：未选中时无框轻量化竖排文字，选中时化为带上下内凹弧角的一体模切耳片 */
 .index-tab {
+  flex-direction: column;
+  gap: 3px;
   position: relative;
   display: flex;
   align-items: center;
@@ -423,7 +498,7 @@ onUnmounted(() => {
     color $transition-fast;
 
   &:hover {
-    background: rgba(24, 24, 27, 0.055);
+    background: rgba(var(--ink-rgb), 0.055);
     color: $text-primary;
   }
 
@@ -432,11 +507,11 @@ onUnmounted(() => {
     z-index: 3;
     margin: 0 4px 0 0;
     padding: 9px 1px 9px 6px;
-    border-color: rgba(24, 24, 27, 0.08);
+    border-color: var(--rail-edge);
     border-left: none;
     border-radius: 0 9px 9px 0;
     background: $bg-primary;
-    box-shadow: 2px 1px 5px -1px rgba(24, 24, 27, 0.045);
+    box-shadow: 2px 1px 5px -1px rgba(var(--shadow-rgb), 0.045);
     color: $text-primary;
 
     &::before,
@@ -448,7 +523,7 @@ onUnmounted(() => {
       height: 8px;
       background-repeat: no-repeat;
       background-size: 7px 8px;
-      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='7' height='8' viewBox='0 0 7 8'%3E%3Crect width='7' height='8' fill='%23f4f4f6'/%3E%3Cpath d='M0 0 V8 H7 V7.5 A6.5 6.5 0 0 1 0.5 1 V0 Z' fill='%23ffffff'/%3E%3Cpath d='M0.5 0 V1 A6.5 6.5 0 0 0 7 7.5' fill='none' stroke='rgba(24,24,27,0.08)' stroke-width='1'/%3E%3C/svg%3E");
+      background-image: var(--rail-fillet);
       pointer-events: none;
     }
 
@@ -473,7 +548,7 @@ onUnmounted(() => {
   &--drop-target {
     background: $signal-color;
     border-color: $signal-color;
-    color: #ffffff;
+    color: var(--accent-on-ink);
 
     &::before,
     &::after {
@@ -482,7 +557,7 @@ onUnmounted(() => {
 
     &:hover {
       background: $signal-color;
-      color: #ffffff;
+      color: var(--accent-on-ink);
     }
   }
 
@@ -497,7 +572,7 @@ onUnmounted(() => {
   &--dragging {
     opacity: 0.96;
     background: $bg-primary;
-    border-color: rgba(24, 24, 27, 0.12);
+    border-color: rgba(var(--ink-rgb), 0.12);
     z-index: 6;
 
     &::before,
@@ -508,7 +583,7 @@ onUnmounted(() => {
 
   &--ghost {
     opacity: 0.3;
-    background: rgba(24, 24, 27, 0.06);
+    background: var(--accent-soft);
   }
 }
 
@@ -545,12 +620,35 @@ onUnmounted(() => {
     color $transition-fast;
 
   &:hover {
-    background: rgba(24, 24, 27, 0.055);
+    background: rgba(var(--ink-rgb), 0.055);
     color: $text-primary;
   }
 }
 
+.kind-switch {
+  display: flex;
+  width: 100%;
+  background: $bg-subtle;
+  border-radius: 6px;
+  padding: 2px;
+  button {
+    border: none;
+    background: transparent;
+    flex: 1;
+    color: $text-secondary;
+    font-size: 12px;
+    padding: 4px;
+    border-radius: 5px;
+    cursor: pointer;
+    &[aria-pressed='true'] {
+      background: $accent-soft;
+      color: $accent-color;
+    }
+  }
+}
 .tab-editor {
+  width: 204px;
+  flex-wrap: wrap;
   position: fixed;
   z-index: $z-dropdown;
   -webkit-app-region: no-drag;
@@ -560,14 +658,15 @@ onUnmounted(() => {
   padding: 6px 6px 6px 10px;
   border: 1px solid $border-color;
   border-radius: 10px;
-  background: rgba(255, 255, 255, 0.98);
+  background: var(--surface-popover);
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
   box-shadow: $shadow-popover;
 }
 
 .tab-editor__input {
-  width: 138px;
+  flex: 1;
+  min-width: 0;
   height: 26px;
   border: none;
   background: transparent;
@@ -587,7 +686,7 @@ onUnmounted(() => {
   border: none;
   border-radius: 6px;
   background: $accent-color;
-  color: #ffffff;
+  color: var(--accent-on-ink);
   font-size: $font-xs;
   font-weight: 600;
   cursor: pointer;
@@ -644,7 +743,7 @@ onUnmounted(() => {
       color: $danger-color;
 
       &:hover {
-        background: rgba($danger-color, 0.1);
+        background: rgba(var(--status-danger-rgb), 0.1);
       }
     }
   }

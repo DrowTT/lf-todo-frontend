@@ -91,3 +91,16 @@ describe('useQuickAddComposer 自定义分类', () => {
     })
   })
 })
+
+it('快速添加拒绝已被便签占用的分类名', async () => {
+  const { composer, submit } = setupQuickAdd([
+    { ...workCategory, name: 'Memo', id: 9, kind: 'note' },
+    workCategory
+  ])
+  await composer.loadCategories()
+  expect(composer.categories.value).toEqual([workCategory])
+  composer.draft.value = '#MEMO 记录'
+  expect(await composer.submit()).toBeNull()
+  expect(composer.errorMessage.value).toBe('快速添加暂不支持便签分类')
+  expect(submit).not.toHaveBeenCalled()
+})

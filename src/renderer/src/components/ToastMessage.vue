@@ -10,9 +10,9 @@ const { message, hide, triggerAction } = useAppRuntime().toast
     <div v-if="message" class="toast" :class="`toast--${message.type}`" @click="hide">
       <div class="toast__body">
         <span class="toast-icon">
-          <CircleAlert v-if="message.type === 'error'" :size="16" />
-          <CircleCheck v-else-if="message.type === 'success'" :size="16" />
-          <Info v-else :size="16" />
+          <CircleAlert v-if="message.type === 'error'" :size="14" :stroke-width="2" />
+          <CircleCheck v-else-if="message.type === 'success'" :size="14" :stroke-width="2" />
+          <Info v-else :size="14" :stroke-width="2" />
         </span>
         <span class="toast-text">{{ message.text }}</span>
       </div>
@@ -31,49 +31,48 @@ const { message, hide, triggerAction } = useAppRuntime().toast
 <style scoped lang="scss">
 @use '../styles/variables' as *;
 
+/* 居中悬浮于左侧纸页底部的深石墨极简胶囊，不跨越右侧索引栏 */
 .toast {
   position: fixed;
-  bottom: 16px;
-  right: 16px;
+  bottom: 14px;
+  left: calc((100vw - 38px) / 2);
+  transform: translateX(-50%);
   z-index: $z-toast;
-  display: flex;
+  -webkit-app-region: no-drag;
+  display: inline-flex;
   align-items: center;
   gap: 10px;
   justify-content: space-between;
-  padding: 10px 12px;
-  border-radius: $radius-lg;
-  font-size: 12.5px;
+  padding: 7px 10px 7px 12px;
+  border-radius: 18px;
+  font-size: 12px;
   cursor: pointer;
-  max-width: min(340px, calc(100vw - 32px));
+  max-width: min(320px, calc(100vw - 62px));
   word-break: break-word;
-
-  // 通用毛玻璃底层 — 极简白玻璃卡
-  background: rgba(255, 255, 255, 0.94);
-  color: $text-primary;
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  border: 1px solid $border-color;
-  box-shadow: $shadow-popover;
+  background: var(--surface-toast);
+  color: var(--text-toast);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid var(--border-toast);
+  box-shadow:
+    0 8px 24px rgba(var(--shadow-rgb), 0.18),
+    0 2px 6px rgba(var(--shadow-rgb), 0.1);
 
   &--error {
-    border-left: 3px solid $danger-color;
-
     .toast-icon {
-      color: $danger-color;
+      color: var(--toast-error);
     }
   }
+
   &--success {
-    border-left: 3px solid $success-color;
-
     .toast-icon {
-      color: $success-color;
+      color: var(--toast-success);
     }
   }
-  &--info {
-    border-left: 3px solid $text-primary;
 
+  &--info {
     .toast-icon {
-      color: $signal-color;
+      color: var(--toast-info);
     }
   }
 }
@@ -81,18 +80,15 @@ const { message, hide, triggerAction } = useAppRuntime().toast
 .toast__body {
   display: flex;
   align-items: center;
-  gap: $spacing-sm;
+  gap: 6px;
   min-width: 0;
 }
 
 .toast-icon {
   flex-shrink: 0;
-  width: 16px;
-  height: 16px;
-  svg {
-    width: 100%;
-    height: 100%;
-  }
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .toast-text {
@@ -102,34 +98,32 @@ const { message, hide, triggerAction } = useAppRuntime().toast
 
 .toast__action {
   flex-shrink: 0;
-  border: 1px solid $border-color;
+  border: none;
   border-radius: 999px;
-  padding: 4px 10px;
-  background: $bg-subtle;
-  color: $text-primary;
-  font-size: $font-xs;
+  padding: 3px 9px;
+  background: var(--toast-action);
+  color: var(--text-on-graphite);
+  font-size: 11px;
   font-weight: 600;
+  line-height: 1.3;
   cursor: pointer;
-  transition:
-    background-color $transition-fast,
-    border-color $transition-fast;
+  transition: background-color $transition-fast;
 
   &:hover {
-    background: rgba(24, 24, 27, 0.1);
-    border-color: $border-light;
+    background: var(--toast-action-hover);
   }
 }
 
-// 进出动画
+// 进出动画（保持水平居中不偏移）
 .toast-enter-active,
 .toast-leave-active {
   transition:
-    opacity $transition-slow,
+    opacity $transition-normal,
     transform $transition-spring;
 }
 .toast-enter-from,
 .toast-leave-to {
   opacity: 0;
-  transform: translateY(16px) scale(0.95);
+  transform: translate(-50%, 10px) scale(0.96);
 }
 </style>
