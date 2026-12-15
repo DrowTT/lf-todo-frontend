@@ -149,6 +149,8 @@ function createSettingsRepository(): SettingsRepository {
     getAll: vi.fn(),
     setAutoLaunch: vi.fn(),
     setCloseToTray: vi.fn(),
+    previewWindowOpacity: vi.fn().mockResolvedValue(undefined),
+    setWindowOpacity: vi.fn(async (opacity: number) => opacity),
     setAutoCleanup: vi.fn(),
     setPomodoroFocusDuration: vi.fn(),
     setPomodoroActiveSession: vi.fn(),
@@ -178,13 +180,14 @@ function createWindowService(): WindowService {
     close: vi.fn(),
     hideToTray: vi.fn(),
     quit: vi.fn(),
+    getAlwaysOnTop: vi.fn().mockResolvedValue(false),
     toggleAlwaysOnTop: vi.fn(),
     toggleMaximize: vi.fn(),
     onQuitRequested: vi.fn(),
     onQuickAddCommitted: vi.fn(),
     onExternalDataChanged: vi.fn(),
     onCodexControlStatusChanged: vi.fn(),
-    onAlwaysOnTopChanged: vi.fn(),
+    onAlwaysOnTopChanged: vi.fn(() => () => {}),
     onMaximizedChanged: vi.fn()
   }
 }

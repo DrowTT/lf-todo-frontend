@@ -81,6 +81,7 @@ watch(
   left: 0;
   right: 0;
   bottom: 0;
+  padding: 40px 18px 18px;
   -webkit-app-region: no-drag;
   display: flex;
   align-items: center;
@@ -88,38 +89,39 @@ watch(
   z-index: $z-modal;
 }
 
-/* 弹窗本体 — 毛玻璃效果 */
+/* 弹窗本体 — 适配窄窗，四周保留呼吸边距与完整圆角 */
 .dialog-content {
-  min-width: 320px;
-  max-width: 420px;
-  background: rgba(255, 255, 255, 0.92);
+  width: min(300px, 100%);
+  max-width: 100%;
+  background: rgba(255, 255, 255, 0.94);
   backdrop-filter: blur(24px) saturate(1.2);
   -webkit-backdrop-filter: blur(24px) saturate(1.2);
   border: 1px solid $border-color;
-  border-radius: $radius-xl;
+  border-radius: 16px;
   box-shadow: $shadow-popover;
-  padding: $spacing-2xl;
+  padding: 20px 20px 16px;
   outline: none;
 }
 
 .dialog-message {
-  font-size: $font-lg;
+  font-size: 13.5px;
   color: $text-primary;
-  line-height: 1.6;
-  margin-bottom: $spacing-xl;
+  line-height: 1.55;
+  margin-bottom: 18px;
   text-align: center;
+  word-break: break-word;
 }
 
 .dialog-actions {
   display: flex;
-  gap: $spacing-md;
+  gap: 8px;
   justify-content: flex-end;
 }
 
 .dialog-btn {
-  padding: $spacing-sm $spacing-xl;
-  border-radius: $radius-md;
-  font-size: $font-sm;
+  padding: 7px 15px;
+  border-radius: 8px;
+  font-size: 12.5px;
   font-weight: 500;
   cursor: pointer;
   transition:

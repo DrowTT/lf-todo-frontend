@@ -24,6 +24,7 @@ interface API {
     close: () => void
     hideToTray: () => void
     quit: () => void
+    getAlwaysOnTop: () => Promise<boolean>
     toggleAlwaysOnTop: () => void
     toggleMaximize: () => void
     resizeQuickAddWindow: (height: number) => void
@@ -75,6 +76,8 @@ interface API {
     getAll: () => Promise<SettingsData>
     setAutoLaunch: (enabled: boolean) => Promise<boolean>
     setCloseToTray: (enabled: boolean) => Promise<boolean>
+    previewWindowOpacity: (opacity: number) => Promise<void>
+    setWindowOpacity: (opacity: number) => Promise<number>
     setAutoCleanup: (config: AutoCleanupConfig) => Promise<AutoCleanupConfig>
     setPomodoroFocusDuration: (durationSeconds: number) => Promise<number>
     setPomodoroActiveSession: (

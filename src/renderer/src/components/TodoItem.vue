@@ -414,16 +414,6 @@ const onSubTaskDragEnd = async () => {
         </button>
 
         <button
-          v-tooltip="isExpanded ? '收起子任务' : '展开子任务'"
-          class="card__action card__toggle"
-          :class="{ 'card__toggle--on': isExpanded }"
-          :disabled="isBusy"
-          @click="handleToggleExpand"
-        >
-          <ChevronRight class="card__toggle-svg" :size="14" :stroke-width="1.9" />
-        </button>
-
-        <button
           v-if="canArchiveTask"
           v-tooltip="'归档任务'"
           class="card__action card__archive"
@@ -440,6 +430,16 @@ const onSubTaskDragEnd = async () => {
           @click="handleDelete"
         >
           <Trash2 :size="13" :stroke-width="1.9" />
+        </button>
+
+        <button
+          v-tooltip="isExpanded ? '收起子任务' : '展开子任务'"
+          class="card__action card__toggle"
+          :class="{ 'card__toggle--on': isExpanded }"
+          :disabled="isBusy"
+          @click="handleToggleExpand"
+        >
+          <ChevronRight class="card__toggle-svg" :size="14" :stroke-width="1.9" />
         </button>
       </div>
     </div>
@@ -537,8 +537,8 @@ const onSubTaskDragEnd = async () => {
       opacity: 0;
     }
 
-    .card__inline-progress {
-      margin-right: 26px;
+    .card__headline {
+      padding-right: 26px;
     }
 
     &:hover {
@@ -760,7 +760,7 @@ const onSubTaskDragEnd = async () => {
 
 .card__headline {
   display: flex;
-  align-items: baseline;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 8px;
   min-width: 0;
@@ -772,7 +772,7 @@ const onSubTaskDragEnd = async () => {
   font-size: 13.5px;
   font-weight: 450;
   color: $text-primary;
-  line-height: 1.5;
+  line-height: 20px;
   word-break: break-word;
   user-select: text;
   cursor: text;
@@ -790,6 +790,7 @@ const onSubTaskDragEnd = async () => {
   flex-shrink: 0;
   font-size: 11px;
   font-weight: 500;
+  line-height: 20px;
   color: $text-muted;
   font-variant-numeric: tabular-nums;
   transition: opacity 0.12s ease 0.15s;
@@ -898,7 +899,7 @@ const onSubTaskDragEnd = async () => {
 /* 右侧渐变羽化悬浮条 — 默认背景透明，避免非 hover 时遮挡行尾 0/5 进度数字 */
 .card__actions {
   position: absolute;
-  top: 6px;
+  top: 7.5px;
   right: 4px;
   display: inline-flex;
   align-items: center;

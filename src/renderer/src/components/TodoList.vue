@@ -1,7 +1,7 @@
 ﻿<script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import draggable from 'vuedraggable'
-import { ClipboardList, Sparkles } from 'lucide-vue-next'
+import { Feather, FolderPlus, SearchX } from 'lucide-vue-next'
 import { useAppFacade } from '../app/facade/useAppFacade'
 import { useAppRuntime } from '../app/runtime'
 import { useTaskDragAutoScroll } from '../composables/useTaskDragAutoScroll'
@@ -260,25 +260,25 @@ onUnmounted(() => {
         </div>
         <template v-else>
           <div v-if="!hasTaskScope" class="todo-panel__empty">
-            <div class="todo-panel__empty-glow">
-              <ClipboardList class="todo-panel__empty-svg" :size="32" />
+            <div class="todo-panel__empty-icon">
+              <FolderPlus :size="22" :stroke-width="1.35" />
             </div>
             <div class="todo-panel__empty-title">暂无分类</div>
-            <div class="todo-panel__empty-hint">点击右侧「+」新建分类后即可添加待办</div>
+            <div class="todo-panel__empty-hint">点击右侧「+」新建分类</div>
           </div>
           <div v-else-if="tasks.length === 0" class="todo-panel__empty">
-            <div class="todo-panel__empty-glow todo-panel__empty-glow--spark">
-              <Sparkles class="todo-panel__empty-svg" :size="32" />
+            <div class="todo-panel__empty-icon">
+              <Feather :size="22" :stroke-width="1.35" />
             </div>
-            <div class="todo-panel__empty-title">暂无任务</div>
-            <div class="todo-panel__empty-hint">在上方输入框添加你的第一个待办吧</div>
+            <div class="todo-panel__empty-title">暂无待办</div>
+            <div class="todo-panel__empty-hint">在上方写下第一条</div>
           </div>
           <div v-else-if="filteredTasks.length === 0" class="todo-panel__empty">
-            <div class="todo-panel__empty-glow">
-              <ClipboardList class="todo-panel__empty-svg" :size="32" />
+            <div class="todo-panel__empty-icon">
+              <SearchX :size="22" :stroke-width="1.35" />
             </div>
             <div class="todo-panel__empty-title">没有匹配结果</div>
-            <div class="todo-panel__empty-hint">试试更短的关键词，或者换一个说法</div>
+            <div class="todo-panel__empty-hint">换个关键词试试</div>
           </div>
 
           <draggable
@@ -393,38 +393,31 @@ onUnmounted(() => {
   justify-content: center;
   height: 100%;
   min-height: 180px;
-  gap: $spacing-md;
+  padding: 0 24px 36px;
+  gap: 5px;
+  text-align: center;
+  user-select: none;
 }
 
-.todo-panel__empty-glow {
-  width: 68px;
-  height: 68px;
-  display: flex;
+.todo-panel__empty-icon {
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 18px;
-  background: $bg-elevated;
-  border: 1px solid $border-color;
-  box-shadow: $shadow-sm;
-  color: $text-secondary;
-
-  &--spark {
-    background: $bg-elevated;
-    border-color: $border-color;
-    box-shadow: $shadow-md;
-    color: $text-primary;
-  }
+  margin-bottom: 4px;
+  color: rgba(24, 24, 27, 0.22);
 }
 
 .todo-panel__empty-title {
-  color: $text-primary;
-  font-size: $font-lg;
-  font-weight: 600;
+  color: rgba(24, 24, 27, 0.46);
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
 }
 
 .todo-panel__empty-hint {
-  color: $text-muted;
-  font-size: $font-sm;
+  color: rgba(24, 24, 27, 0.3);
+  font-size: 11.5px;
+  line-height: 1.5;
 }
 
 .todo-panel__loading {

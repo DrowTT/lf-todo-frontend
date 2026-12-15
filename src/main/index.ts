@@ -31,7 +31,8 @@ import {
   parseBooleanSetting,
   parseNotifyPomodoroCompletedRequest,
   parseSetAutoCleanupRequest,
-  parseSetPomodoroFocusDurationRequest
+  parseSetPomodoroFocusDurationRequest,
+  parseSetWindowOpacityRequest
 } from '../shared/contracts/settings'
 import { expectInteger } from '../shared/contracts/utils'
 import {
@@ -40,6 +41,7 @@ import {
   normalizePomodoroDurationSeconds
 } from '../shared/constants/pomodoro'
 import { MIN_MAIN_WINDOW_WIDTH } from '../shared/constants/layout'
+import { DEFAULT_WINDOW_OPACITY, normalizeWindowOpacity } from '../shared/constants/windowOpacity'
 import type {
   BackupDataPayload,
   BackupImportErrorCode,
@@ -108,6 +110,7 @@ interface StoreType {
     displayId?: number
   }
   alwaysOnTop: boolean
+  windowOpacity: number
   autoLaunch: boolean
   closeToTray: boolean
   autoCleanup: AutoCleanupConfig
@@ -147,7 +150,7 @@ let tray: Tray | null = null
 let settingsHandlersRegistered = false
 let windowIpcHandlersRegistered = false
 let mainWindowIpcHandlersRegistered = false
-let releaseTopMostTimer: NodeJS.Timeout | null = null
+const temporaryTopMostTimers = new WeakMap<BrowserWindow, NodeJS.Timeout>()
 let dueReminderTimer: NodeJS.Timeout | null = null
 let quickAddWindowReady = false
 let shouldShowQuickAddWhenReady = false
@@ -223,26 +226,48 @@ function toElectronAccelerator(key: string): string {
     .join('+')
 }
 
+function setWindowAlwaysOnTop(win: BrowserWindow, flag: boolean): void {
+  if (process.platform === 'darwin') {
+    win.setAlwaysOnTop(flag, 'floating')
+  } else {
+    win.setAlwaysOnTop(flag)
+  }
+}
+
+function isWindowPinned(win: BrowserWindow): boolean {
+  return !temporaryTopMostTimers.has(win) && win.isAlwaysOnTop()
+}
+
+function clearTemporaryTopMostTimer(win: BrowserWindow): void {
+  clearTimeout(temporaryTopMostTimers.get(win))
+  temporaryTopMostTimers.delete(win)
+}
+
 function bringWindowToFront(
   win: BrowserWindow,
   options?: { focusEventChannel?: 'window:focus-main-input' | 'window:focus-quick-add-input' }
 ): void {
   if (win.isDestroyed()) return
 
-  if (releaseTopMostTimer) {
-    clearTimeout(releaseTopMostTimer)
-    releaseTopMostTimer = null
-  }
-
   if (win.isMinimized()) {
     win.restore()
   }
 
   const persistedAlwaysOnTop = store.get('alwaysOnTop', false)
-  const shouldUseTemporaryTopMost = !persistedAlwaysOnTop && !win.isAlwaysOnTop()
+  const shouldUseTemporaryTopMost = !persistedAlwaysOnTop && !isWindowPinned(win)
 
   if (shouldUseTemporaryTopMost) {
-    win.setAlwaysOnTop(true)
+    clearTemporaryTopMostTimer(win)
+    setWindowAlwaysOnTop(win, true)
+    temporaryTopMostTimers.set(
+      win,
+      setTimeout(() => {
+        temporaryTopMostTimers.delete(win)
+        if (!win.isDestroyed() && !store.get('alwaysOnTop', false)) {
+          setWindowAlwaysOnTop(win, false)
+        }
+      }, 500)
+    )
   }
 
   win.show()
@@ -251,15 +276,6 @@ function bringWindowToFront(
 
   if (options?.focusEventChannel) {
     win.webContents.send(options.focusEventChannel)
-  }
-
-  if (shouldUseTemporaryTopMost) {
-    releaseTopMostTimer = setTimeout(() => {
-      if (!win.isDestroyed() && !store.get('alwaysOnTop', false)) {
-        win.setAlwaysOnTop(false)
-      }
-      releaseTopMostTimer = null
-    }, 500)
   }
 }
 
@@ -522,12 +538,11 @@ function registerGlobalHotkeys(): void {
   }
 }
 
-function getScaledMinWindowSize(display: Display): Pick<Rectangle, 'width' | 'height'> {
-  const scaleFactor = display.scaleFactor > 0 ? display.scaleFactor : 1
-
+function getMinWindowSize(display: Display): Pick<Rectangle, 'width' | 'height'> {
   return {
-    width: Math.max(1, Math.round(MIN_WINDOW_SIZE.width / scaleFactor)),
-    height: Math.max(1, Math.round(MIN_WINDOW_SIZE.height / scaleFactor))
+    // Electron BrowserWindow 的宽高与最小尺寸均使用逻辑像素（DIP），不可再除以 scaleFactor。
+    width: Math.min(MIN_WINDOW_SIZE.width, Math.max(1, display.workArea.width)),
+    height: Math.min(MIN_WINDOW_SIZE.height, Math.max(1, display.workArea.height))
   }
 }
 
@@ -535,7 +550,7 @@ function clampWindowSizeForDisplay(
   size: Pick<Rectangle, 'width' | 'height'>,
   display: Display
 ): Pick<Rectangle, 'width' | 'height'> {
-  const minWindowSize = getScaledMinWindowSize(display)
+  const minWindowSize = getMinWindowSize(display)
 
   return {
     width: Math.max(minWindowSize.width, Math.min(Math.round(size.width), display.workArea.width)),
@@ -645,12 +660,11 @@ function persistWindowBounds(win: BrowserWindow): void {
 
   const bounds = win.getNormalBounds()
   const display = screen.getDisplayMatching(bounds)
-  const widthScaleFactor = display.scaleFactor > 0 ? display.scaleFactor : 1
   const persistedBounds = {
-    x: bounds.x,
-    y: bounds.y,
-    width: Math.round(bounds.width / widthScaleFactor),
-    height: Math.round(bounds.height / widthScaleFactor),
+    x: Math.round(bounds.x),
+    y: Math.round(bounds.y),
+    width: Math.round(bounds.width),
+    height: Math.round(bounds.height),
     displayId: display.id
   }
 
@@ -1076,6 +1090,11 @@ async function applyBackupFromDialog(
   }
 }
 
+function getStoredWindowOpacity(): number {
+  const opacity = store.get('windowOpacity', DEFAULT_WINDOW_OPACITY)
+  return isFiniteNumber(opacity) ? normalizeWindowOpacity(opacity) : DEFAULT_WINDOW_OPACITY
+}
+
 function registerSettingsHandlers(): void {
   if (settingsHandlersRegistered) return
   settingsHandlersRegistered = true
@@ -1089,6 +1108,7 @@ function registerSettingsHandlers(): void {
     return {
       autoLaunch,
       closeToTray: store.get('closeToTray', true),
+      windowOpacity: getStoredWindowOpacity(),
       autoCleanup: store.get('autoCleanup', { enabled: false, days: 7 }),
       // focusDurationSeconds 由持久化值恢复，用户可在设置中修改
       pomodoro
@@ -1104,6 +1124,28 @@ function registerSettingsHandlers(): void {
     const nextEnabled = parseBooleanSetting(enabled, 'settings:set-close-to-tray.request')
     store.set('closeToTray', nextEnabled)
     return nextEnabled
+  })
+
+  ipcMain.handle('settings:preview-window-opacity', (event, value: unknown) => {
+    const win = getActiveMainWindow()
+    if (!win || event.sender !== win.webContents) return
+
+    win.setOpacity(parseSetWindowOpacityRequest(value, 'settings:preview-window-opacity.request'))
+  })
+
+  ipcMain.handle('settings:set-window-opacity', (_event, value: unknown) => {
+    const opacity = parseSetWindowOpacityRequest(value, 'settings:set-window-opacity.request')
+    const win = getActiveMainWindow()
+
+    try {
+      store.set('windowOpacity', opacity)
+    } catch (error) {
+      win?.setOpacity(getStoredWindowOpacity())
+      throw error
+    }
+
+    win?.setOpacity(opacity)
+    return opacity
   })
 
   ipcMain.handle('settings:set-auto-cleanup', (_, config: AutoCleanupConfig) => {
@@ -1319,14 +1361,20 @@ function registerMainWindowIpcHandlers(): void {
     app.quit()
   })
 
+  ipcMain.handle('window:get-always-on-top', (event) => {
+    const win = getActiveMainWindow()
+    return !!win && event.sender === win.webContents && isWindowPinned(win)
+  })
+
   ipcMain.on('window:toggle-always-on-top', (event) => {
     const senderWindow = BrowserWindow.fromWebContents(event.sender)
     const win = getActiveMainWindow()
     if (!win || senderWindow !== win) return
 
-    const flag = !win.isAlwaysOnTop()
-    win.setAlwaysOnTop(flag)
+    const flag = !isWindowPinned(win)
     store.set('alwaysOnTop', flag)
+    clearTemporaryTopMostTimer(win)
+    setWindowAlwaysOnTop(win, flag)
     win.webContents.send('window:always-on-top-changed', flag)
   })
 
@@ -1440,11 +1488,7 @@ function bindMainWindow(win: BrowserWindow, options: { launchedHidden: boolean }
   attachWindowDiagnostics(win, 'main')
 
   win.on('ready-to-show', () => {
-    const savedOnTop = store.get('alwaysOnTop', false)
-    if (savedOnTop) {
-      win.setAlwaysOnTop(true)
-      win.webContents.send('window:always-on-top-changed', true)
-    }
+    win.webContents.send('window:always-on-top-changed', isWindowPinned(win))
 
     if (!options.launchedHidden) {
       win.show()
@@ -1484,6 +1528,7 @@ function bindMainWindow(win: BrowserWindow, options: { launchedHidden: boolean }
   })
 
   win.on('closed', () => {
+    clearTemporaryTopMostTimer(win)
     if (mainWindow === win) {
       mainWindow = null
     }
@@ -1501,7 +1546,7 @@ function createWindow(): BrowserWindow {
   const bounds = resolveInitialWindowBounds()
   const launchedHidden = isHiddenLaunch()
   const targetDisplay = screen.getDisplayMatching(bounds)
-  const minWindowSize = getScaledMinWindowSize(targetDisplay)
+  const minWindowSize = getMinWindowSize(targetDisplay)
   const macWindowChrome =
     process.platform === 'darwin'
       ? {
@@ -1530,6 +1575,10 @@ function createWindow(): BrowserWindow {
   })
 
   mainWindow = win
+  win.setOpacity(getStoredWindowOpacity())
+  if (store.get('alwaysOnTop', false)) {
+    setWindowAlwaysOnTop(win, true)
+  }
   bindMainWindow(win, { launchedHidden })
   return win
 

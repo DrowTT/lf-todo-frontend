@@ -409,7 +409,7 @@ onUnmounted(() => {
   align-items: center;
   justify-content: center;
   min-height: 48px;
-  max-height: 86px;
+  max-height: 112px;
   margin: 0 5px;
   padding: 9px 0;
   border: 1px solid transparent;
@@ -518,8 +518,9 @@ onUnmounted(() => {
   font-size: 11.5px;
   font-weight: 500;
   line-height: 1.1;
-  letter-spacing: 0.14em;
-  max-height: 68px;
+  letter-spacing: 0.08em;
+  margin-bottom: -0.08em;
+  max-height: 92px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

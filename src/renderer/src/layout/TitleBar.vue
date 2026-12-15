@@ -18,6 +18,18 @@
 
     <div class="sheet-topbar__tools">
       <button
+        v-tooltip="isAlwaysOnTop ? '取消置顶' : '窗口置顶'"
+        type="button"
+        class="sheet-topbar__icon-btn sheet-topbar__pin"
+        :class="{ 'sheet-topbar__icon-btn--active': isAlwaysOnTop }"
+        aria-label="窗口置顶"
+        :aria-pressed="isAlwaysOnTop"
+        @click="handleTogglePin"
+      >
+        <Pin :size="14" :stroke-width="1.8" />
+      </button>
+
+      <button
         v-tooltip="`全局搜索 (${globalSearchShortcutLabel})`"
         type="button"
         class="sheet-topbar__icon-btn"
@@ -53,18 +65,10 @@
       <template v-if="!isMac">
         <span class="sheet-topbar__divider" aria-hidden="true"></span>
         <button
-          v-tooltip="isAlwaysOnTop ? '取消置顶' : '窗口置顶'"
-          type="button"
-          class="sheet-topbar__win-btn"
-          :class="{ 'sheet-topbar__win-btn--active': isAlwaysOnTop }"
-          @click="handleTogglePin"
-        >
-          <Pin :size="13" style="transform: rotate(45deg)" />
-        </button>
-        <button
           v-tooltip="'最小化'"
           type="button"
           class="sheet-topbar__win-btn"
+          aria-label="最小化"
           @click="handleMinimize"
         >
           <Minus :size="13" />
@@ -73,6 +77,7 @@
           v-tooltip="'关闭'"
           type="button"
           class="sheet-topbar__win-btn sheet-topbar__win-btn--close"
+          aria-label="关闭"
           @click="handleClose"
         >
           <X :size="13" />
@@ -104,7 +109,7 @@ const windowService = useAppRuntime().window
 const { hotkeyConfig } = useHotkeys()
 
 const isAlwaysOnTop = ref(false)
-const stopAlwaysOnTopListener = ref<(() => void) | null>(null)
+let stopAlwaysOnTopListener: (() => void) | undefined
 const stopCodexControlStatusListener = ref<(() => void) | null>(null)
 const codexStatus = ref<CodexControlStatusEvent | null>(null)
 let codexStatusTimer: ReturnType<typeof setTimeout> | null = null
@@ -194,16 +199,25 @@ function handleClose() {
 
 onMounted(() => {
   if (windowService.isAvailable) {
-    stopAlwaysOnTopListener.value = windowService.onAlwaysOnTopChanged((flag: boolean) => {
+    let receivedPinChange = false
+    stopAlwaysOnTopListener = windowService.onAlwaysOnTopChanged((flag) => {
+      receivedPinChange = true
       isAlwaysOnTop.value = flag
     })
+    void windowService
+      .getAlwaysOnTop()
+      .then((flag) => {
+        if (stopAlwaysOnTopListener && !receivedPinChange) isAlwaysOnTop.value = flag
+      })
+      .catch((error) => console.warn('读取窗口置顶状态失败', error))
     stopCodexControlStatusListener.value =
       windowService.onCodexControlStatusChanged(handleCodexControlStatus)
   }
 })
 
 onUnmounted(() => {
-  stopAlwaysOnTopListener.value?.()
+  stopAlwaysOnTopListener?.()
+  stopAlwaysOnTopListener = undefined
   stopCodexControlStatusListener.value?.()
   clearCodexStatusTimer()
 })
@@ -229,6 +243,12 @@ onUnmounted(() => {
     height: 38px;
     padding: 4px 14px 0 74px;
   }
+
+  @media (max-width: 320px) {
+    &:not(.sheet-topbar--mac) {
+      padding-inline: 10px 8px;
+    }
+  }
 }
 
 .sheet-topbar__left {
@@ -236,6 +256,7 @@ onUnmounted(() => {
   align-items: center;
   gap: 8px;
   min-width: 0;
+  overflow: hidden;
 }
 
 .sheet-topbar__brand {
@@ -338,6 +359,10 @@ onUnmounted(() => {
   background: $border-subtle;
 }
 
+.sheet-topbar__pin:not(.sheet-topbar__icon-btn--active) svg {
+  transform: rotate(45deg);
+}
+
 .sheet-topbar__win-btn {
   display: inline-flex;
   align-items: center;
@@ -356,11 +381,6 @@ onUnmounted(() => {
 
   &:hover {
     background: $bg-subtle;
-    color: $text-primary;
-  }
-
-  &--active {
-    background: rgba(24, 24, 27, 0.08);
     color: $text-primary;
   }
 

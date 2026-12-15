@@ -118,7 +118,7 @@ describe('任务视图恢复', () => {
     const list = mount(TodoList, { global: { plugins: [pinia] } })
     try {
       expect(list.get('.todo-panel__empty-title').text()).toBe('暂无分类')
-      expect(list.text()).toContain('点击右侧「+」新建分类后即可添加待办')
+      expect(list.text()).toContain('点击右侧「+」新建分类')
       expect(list.find('textarea').exists()).toBe(false)
     } finally {
       list.unmount()
@@ -191,7 +191,7 @@ describe('任务视图恢复', () => {
       expect(rail.find('button[aria-label="新建分类"]').exists()).toBe(true)
       expect(
         titleBar.findAll('.sheet-topbar__icon-btn').map((button) => button.attributes('aria-label'))
-      ).toEqual(['全局搜索', '已归档', '设置'])
+      ).toEqual(['窗口置顶', '全局搜索', '已归档', '设置'])
 
       await list.get('.card').trigger('contextmenu')
       expect(
@@ -218,6 +218,42 @@ describe('任务视图恢复', () => {
       list.unmount()
       titleBar.unmount()
       rail.unmount()
+    }
+  })
+})
+
+describe('窗口置顶', () => {
+  it.each([
+    { platform: 'MacIntel', windowControls: [] },
+    { platform: 'Win32', windowControls: ['最小化', '关闭'] }
+  ])('$platform 的顶栏顺序、初始置顶和切换状态', async ({ platform, windowControls }) => {
+    vi.spyOn(navigator, 'platform', 'get').mockReturnValue(platform)
+    const { pinia, runtime } = installTestRuntime()
+    vi.mocked(runtime.window.getAlwaysOnTop).mockResolvedValue(true)
+    const titleBar = mount(TitleBar, {
+      global: { plugins: [pinia], directives: { tooltip: () => {} } }
+    })
+
+    try {
+      expect(
+        titleBar
+          .findAll('.sheet-topbar__tools button')
+          .map((button) => button.attributes('aria-label'))
+      ).toEqual(['窗口置顶', '全局搜索', '已归档', '设置', ...windowControls])
+
+      const pin = titleBar.get('button[aria-label="窗口置顶"]')
+      await flushPromises()
+      expect(pin.attributes('aria-pressed')).toBe('true')
+      expect(pin.classes()).toContain('sheet-topbar__icon-btn--active')
+
+      await pin.trigger('click')
+      expect(runtime.window.toggleAlwaysOnTop).toHaveBeenCalledOnce()
+      const [[onPinChanged]] = vi.mocked(runtime.window.onAlwaysOnTopChanged).mock.calls
+      onPinChanged(false)
+      await flushPromises()
+      expect(pin.attributes('aria-pressed')).toBe('false')
+    } finally {
+      titleBar.unmount()
     }
   })
 })

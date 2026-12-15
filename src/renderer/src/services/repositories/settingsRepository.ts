@@ -15,6 +15,8 @@ export interface SettingsRepository {
   getAll(): Promise<SettingsData>
   setAutoLaunch(enabled: boolean): Promise<boolean>
   setCloseToTray(enabled: boolean): Promise<boolean>
+  previewWindowOpacity(opacity: number): Promise<void>
+  setWindowOpacity(opacity: number): Promise<number>
   setAutoCleanup(config: AutoCleanupConfig): Promise<AutoCleanupConfig>
   setPomodoroFocusDuration(durationSeconds: number): Promise<number>
   setPomodoroActiveSession(
@@ -42,6 +44,7 @@ export interface WindowService {
   close(): void
   hideToTray(): void
   quit(): void
+  getAlwaysOnTop(): Promise<boolean>
   toggleAlwaysOnTop(): void
   toggleMaximize(): void
   onQuitRequested(callback: () => void): () => void

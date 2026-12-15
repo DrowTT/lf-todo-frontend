@@ -33,18 +33,18 @@ const { message, hide, triggerAction } = useAppRuntime().toast
 
 .toast {
   position: fixed;
-  bottom: 24px;
-  right: 24px;
+  bottom: 16px;
+  right: 16px;
   z-index: $z-toast;
   display: flex;
   align-items: center;
-  gap: $spacing-md;
+  gap: 10px;
   justify-content: space-between;
-  padding: $spacing-md $spacing-lg;
+  padding: 10px 12px;
   border-radius: $radius-lg;
-  font-size: $font-md;
+  font-size: 12.5px;
   cursor: pointer;
-  max-width: 360px;
+  max-width: min(340px, calc(100vw - 32px));
   word-break: break-word;
 
   // 通用毛玻璃底层 — 极简白玻璃卡

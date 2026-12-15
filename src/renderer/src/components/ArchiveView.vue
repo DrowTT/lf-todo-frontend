@@ -187,27 +187,26 @@ onUnmounted(() => {
 
     <div class="archive-panel__body">
       <div v-if="archiveStore.isLoading" class="archive-panel__empty">
-        <div class="archive-panel__empty-glow">
-          <Archive :size="28" />
+        <div class="archive-panel__empty-icon">
+          <Archive :size="22" :stroke-width="1.35" />
         </div>
-        <div class="archive-panel__empty-title">正在加载已归档待办</div>
-        <div class="archive-panel__empty-hint">稍等一下，历史任务马上就好</div>
+        <div class="archive-panel__empty-title">加载中...</div>
       </div>
 
       <div v-else-if="archiveStore.groups.length === 0" class="archive-panel__empty">
-        <div class="archive-panel__empty-glow">
-          <Archive :size="28" />
+        <div class="archive-panel__empty-icon">
+          <Archive :size="22" :stroke-width="1.35" />
         </div>
         <div class="archive-panel__empty-title">暂无已归档待办</div>
-        <div class="archive-panel__empty-hint">已归档的完成任务会在这里沉淀下来</div>
+        <div class="archive-panel__empty-hint">归档后的任务会保存在这里</div>
       </div>
 
       <div v-else-if="filteredGroups.length === 0" class="archive-panel__empty">
-        <div class="archive-panel__empty-glow">
-          <Archive :size="28" />
+        <div class="archive-panel__empty-icon">
+          <Archive :size="22" :stroke-width="1.35" />
         </div>
         <div class="archive-panel__empty-title">没有匹配结果</div>
-        <div class="archive-panel__empty-hint">试试更短的关键词，或者换一个说法</div>
+        <div class="archive-panel__empty-hint">换个关键词试试</div>
       </div>
 
       <div v-else class="archive-panel__cards">
@@ -426,31 +425,31 @@ onUnmounted(() => {
     justify-content: center;
     height: 100%;
     min-height: 180px;
-    gap: $spacing-md;
+    padding: 0 24px 36px;
+    gap: 5px;
+    text-align: center;
+    user-select: none;
   }
 
-  &__empty-glow {
-    width: 68px;
-    height: 68px;
-    display: flex;
+  &__empty-icon {
+    display: inline-flex;
     align-items: center;
     justify-content: center;
-    border-radius: 18px;
-    background: $bg-elevated;
-    border: 1px solid $border-color;
-    box-shadow: $shadow-sm;
-    color: $text-secondary;
+    margin-bottom: 4px;
+    color: rgba(24, 24, 27, 0.22);
   }
 
   &__empty-title {
-    font-size: $font-lg;
-    font-weight: 600;
-    color: $text-secondary;
+    font-size: 13px;
+    font-weight: 500;
+    color: rgba(24, 24, 27, 0.46);
+    letter-spacing: 0.01em;
   }
 
   &__empty-hint {
-    font-size: $font-sm;
-    color: $text-muted;
+    font-size: 11.5px;
+    color: rgba(24, 24, 27, 0.3);
+    line-height: 1.5;
   }
 }
 </style>

@@ -15,7 +15,14 @@ import type {
   UpdateStatusData
 } from '../types/models'
 import {
+  DEFAULT_WINDOW_OPACITY,
+  MAX_WINDOW_OPACITY,
+  MIN_WINDOW_OPACITY,
+  normalizeWindowOpacity
+} from '../constants/windowOpacity'
+import {
   assertAllowedKeys,
+  ContractError,
   expectArray,
   expectBoolean,
   expectInteger,
@@ -367,13 +374,36 @@ export function parsePomodoroData(value: unknown, label = 'pomodoro'): PomodoroD
   }
 }
 
+export function parseWindowOpacity(value: unknown, label: string): number {
+  if (
+    typeof value !== 'number' ||
+    !Number.isFinite(value) ||
+    value < MIN_WINDOW_OPACITY ||
+    value > MAX_WINDOW_OPACITY
+  ) {
+    throw new ContractError(
+      `${label} must be a finite number between ${MIN_WINDOW_OPACITY} and ${MAX_WINDOW_OPACITY}`
+    )
+  }
+
+  return normalizeWindowOpacity(value)
+}
+
 export function parseSettingsData(value: unknown, label = 'settings'): SettingsData {
   const record = expectRecord(value, label)
-  assertAllowedKeys(record, ['autoLaunch', 'closeToTray', 'autoCleanup', 'pomodoro'], label)
+  assertAllowedKeys(
+    record,
+    ['autoLaunch', 'closeToTray', 'windowOpacity', 'autoCleanup', 'pomodoro'],
+    label
+  )
 
   return {
     autoLaunch: expectBoolean(record.autoLaunch, `${label}.autoLaunch`),
     closeToTray: expectBoolean(record.closeToTray, `${label}.closeToTray`),
+    windowOpacity:
+      record.windowOpacity === undefined
+        ? DEFAULT_WINDOW_OPACITY
+        : parseWindowOpacity(record.windowOpacity, `${label}.windowOpacity`),
     autoCleanup: parseAutoCleanupConfig(record.autoCleanup, `${label}.autoCleanup`),
     pomodoro: parsePomodoroData(record.pomodoro, `${label}.pomodoro`)
   }

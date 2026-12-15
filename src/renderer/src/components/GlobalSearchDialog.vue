@@ -673,15 +673,15 @@ onBeforeUnmount(() => {
 }
 
 .global-search__body {
-  min-height: 200px;
-  max-height: 420px;
+  min-height: 140px;
+  max-height: min(420px, calc(100vh - 170px));
   overflow-x: hidden;
   overflow-y: scroll;
   scrollbar-gutter: stable;
 }
 
 .global-search__placeholder {
-  min-height: 200px;
+  min-height: 140px;
   display: flex;
   flex-direction: column;
   align-items: center;

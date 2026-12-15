@@ -10,11 +10,16 @@ import type {
 import type { BackupImportResult } from '../../../shared/types/backup'
 import { useAppRuntime } from '../app/runtime'
 import { DEFAULT_FOCUS_DURATION_SECONDS } from '../../../shared/constants/pomodoro'
+import {
+  DEFAULT_WINDOW_OPACITY,
+  normalizeWindowOpacity
+} from '../../../shared/constants/windowOpacity'
 import { useUndoStore } from './undo'
 
 const defaultSettings = (): SettingsData => ({
   autoLaunch: false,
   closeToTray: true,
+  windowOpacity: DEFAULT_WINDOW_OPACITY,
   autoCleanup: {
     enabled: false,
     days: 7
@@ -55,6 +60,9 @@ export const useSettingsStore = defineStore('settings', () => {
   const loadError = ref('')
   const lastSyncedAt = ref<number | null>(null)
   const hydrated = ref(false)
+  const pendingWindowOpacity = ref<number | null>(null)
+  let windowOpacitySaveId = 0
+  let lastSavedWindowOpacityId = 0
 
   function markSynced() {
     lastSyncedAt.value = Date.now()
@@ -146,6 +154,32 @@ export const useSettingsStore = defineStore('settings', () => {
       throw err
     } finally {
       isSavingCloseToTray.value = false
+    }
+  }
+
+  async function setWindowOpacity(opacity: number): Promise<boolean> {
+    if (!repository.isAvailable) return false
+
+    const saveId = ++windowOpacitySaveId
+    const nextOpacity = normalizeWindowOpacity(opacity)
+    pendingWindowOpacity.value = nextOpacity
+
+    try {
+      const savedOpacity = await repository.setWindowOpacity(nextOpacity)
+      if (saveId > lastSavedWindowOpacityId) {
+        lastSavedWindowOpacityId = saveId
+        settings.value = { ...settings.value, windowOpacity: savedOpacity }
+      }
+      if (saveId === windowOpacitySaveId) markSynced()
+      return true
+    } catch {
+      if (saveId === windowOpacitySaveId) {
+        error.value = '保存窗口透明度失败，请重试'
+        runtime.toast.show(error.value)
+      }
+      return false
+    } finally {
+      if (saveId === windowOpacitySaveId) pendingWindowOpacity.value = null
     }
   }
 
@@ -404,10 +438,12 @@ export const useSettingsStore = defineStore('settings', () => {
     loadError,
     lastSyncedAt,
     hydrated,
+    pendingWindowOpacity,
     hydrate,
     load,
     setAutoLaunch,
     setCloseToTray,
+    setWindowOpacity,
     setAutoCleanup,
     setPomodoroFocusDuration,
     setPomodoroActiveSession,

@@ -7,7 +7,8 @@ import {
   parsePomodoroSessionState,
   parseQuickAddCommittedEvent,
   parseSettingsData,
-  parseUpdateStatusData
+  parseUpdateStatusData,
+  parseWindowOpacity
 } from '../../../../../shared/contracts/entities'
 import type { SettingsRepository, UpdaterService, WindowService } from '../settingsRepository'
 import { DEFAULT_FOCUS_DURATION_SECONDS } from '../../../../../shared/constants/pomodoro'
@@ -43,6 +44,10 @@ export function createElectronSettingsRepository(
       },
       async setCloseToTray(enabled) {
         return enabled
+      },
+      previewWindowOpacity: asyncNoop,
+      async setWindowOpacity(opacity) {
+        return parseWindowOpacity(opacity, 'settings:set-window-opacity.fallback')
       },
       async setAutoCleanup(config) {
         return parseAutoCleanupConfig(config, 'settings:set-auto-cleanup.fallback')
@@ -109,6 +114,15 @@ export function createElectronSettingsRepository(
     },
     async setCloseToTray(enabled) {
       return await api.settings.setCloseToTray(enabled)
+    },
+    async previewWindowOpacity(opacity) {
+      await api.settings.previewWindowOpacity(opacity)
+    },
+    async setWindowOpacity(opacity) {
+      return parseWindowOpacity(
+        await api.settings.setWindowOpacity(opacity),
+        'settings:set-window-opacity.response'
+      )
     },
     async setAutoCleanup(config) {
       return parseAutoCleanupConfig(
@@ -199,6 +213,9 @@ export function createElectronWindowService(api: Window['api'] | undefined): Win
       close: noop,
       hideToTray: noop,
       quit: noop,
+      async getAlwaysOnTop() {
+        return false
+      },
       toggleAlwaysOnTop: noop,
       toggleMaximize: noop,
       onQuitRequested() {
@@ -235,6 +252,9 @@ export function createElectronWindowService(api: Window['api'] | undefined): Win
     },
     quit() {
       api.window.quit()
+    },
+    async getAlwaysOnTop() {
+      return await api.window.getAlwaysOnTop()
     },
     toggleAlwaysOnTop() {
       api.window.toggleAlwaysOnTop()

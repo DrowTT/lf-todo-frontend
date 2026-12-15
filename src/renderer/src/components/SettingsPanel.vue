@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, onUnmounted, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import {
   ChevronDown,
@@ -20,6 +20,11 @@ import { useSettingsStore } from '../store/settings'
 import { useUpdaterStore } from '../store/updater'
 import { useAppSessionStore } from '../store/appSession'
 import { useGlobalSearchStore } from '../store/globalSearch'
+import {
+  DEFAULT_WINDOW_OPACITY,
+  MAX_WINDOW_OPACITY,
+  MIN_WINDOW_OPACITY
+} from '../../../shared/constants/windowOpacity'
 
 const runtime = useAppRuntime()
 const app = useAppFacade()
@@ -48,6 +53,7 @@ const {
   isSavingAutoLaunch,
   isSavingCloseToTray,
   isSavingAutoCleanup,
+  pendingWindowOpacity,
   loadError
 } = storeToRefs(settingsStore)
 const {
@@ -82,6 +88,18 @@ const closeToTray = computed({
     settings.value = { ...settings.value, closeToTray: value }
   }
 })
+
+const windowOpacityDraft = ref<number | null>(null)
+const windowOpacity = computed(
+  () => windowOpacityDraft.value ?? pendingWindowOpacity.value ?? settings.value.windowOpacity
+)
+const minWindowOpacityPercent = MIN_WINDOW_OPACITY * 100
+const maxWindowOpacityPercent = MAX_WINDOW_OPACITY * 100
+const windowOpacityPercent = computed(() => Math.round(windowOpacity.value * 100))
+const windowOpacityFill = computed(
+  () =>
+    `${((windowOpacityPercent.value - minWindowOpacityPercent) / (maxWindowOpacityPercent - minWindowOpacityPercent)) * 100}%`
+)
 
 const autoCleanupEnabled = computed({
   get: () => settings.value.autoCleanup.enabled,
@@ -222,6 +240,23 @@ async function handleCloseToTrayChange() {
   await settingsStore.setCloseToTray(closeToTray.value)
 }
 
+function handleWindowOpacityInput(event: Event) {
+  const opacity = (event.target as HTMLInputElement).valueAsNumber / 100
+  windowOpacityDraft.value = opacity
+  void runtime.repositories.settings
+    .previewWindowOpacity(opacity)
+    .catch((error) => console.warn('预览窗口透明度失败', error))
+}
+
+function commitWindowOpacity(opacity: number) {
+  windowOpacityDraft.value = null
+  void settingsStore.setWindowOpacity(opacity)
+}
+
+function handleWindowOpacityChange(event: Event) {
+  commitWindowOpacity((event.target as HTMLInputElement).valueAsNumber / 100)
+}
+
 async function handleAutoCleanupChange() {
   if (!isElectron) return
   await settingsStore.setAutoCleanup({
@@ -310,6 +345,10 @@ onMounted(() => {
   window.addEventListener('scroll', syncOpenDropdownPositions, true)
 })
 
+onBeforeUnmount(() => {
+  if (windowOpacityDraft.value !== null) commitWindowOpacity(windowOpacityDraft.value)
+})
+
 onUnmounted(() => {
   window.removeEventListener('keydown', handleKeydown)
   window.removeEventListener('click', handleDropdownOutsideClick, true)
@@ -374,6 +413,39 @@ onUnmounted(() => {
               />
               <span class="toggle-switch__slider"></span>
             </label>
+          </div>
+
+          <div class="settings-item window-opacity">
+            <div class="window-opacity__row">
+              <label class="settings-item__label" for="window-opacity">窗口透明度</label>
+              <div class="window-opacity__actions">
+                <span class="window-opacity__value">{{ windowOpacityPercent }}%</span>
+                <button
+                  v-if="windowOpacity < DEFAULT_WINDOW_OPACITY"
+                  class="window-opacity__reset"
+                  type="button"
+                  aria-label="重置窗口透明度"
+                  :disabled="!isElectron || isLoading"
+                  @click="commitWindowOpacity(DEFAULT_WINDOW_OPACITY)"
+                >
+                  重置
+                </button>
+              </div>
+            </div>
+            <input
+              id="window-opacity"
+              class="window-opacity__slider"
+              type="range"
+              :min="minWindowOpacityPercent"
+              :max="maxWindowOpacityPercent"
+              step="1"
+              :value="windowOpacityPercent"
+              :aria-valuetext="`${windowOpacityPercent}%`"
+              :style="{ '--opacity-fill': windowOpacityFill }"
+              :disabled="!isElectron || isLoading"
+              @input="handleWindowOpacityInput"
+              @change="handleWindowOpacityChange"
+            />
           </div>
         </section>
 
@@ -891,6 +963,91 @@ onUnmounted(() => {
       opacity: 0.5;
       cursor: not-allowed;
     }
+  }
+}
+
+.window-opacity {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+
+  &__row,
+  &__actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+  }
+
+  &__row {
+    justify-content: space-between;
+    min-height: 22px;
+  }
+
+  &__value {
+    color: $text-secondary;
+    font-size: $font-xs;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__reset {
+    padding: 2px 5px;
+    border: none;
+    border-radius: $radius-sm;
+    background: transparent;
+    color: $text-muted;
+    font-size: $font-xs;
+    cursor: pointer;
+
+    &:hover:not(:disabled) {
+      background: $bg-subtle;
+      color: $text-primary;
+    }
+  }
+
+  &__slider {
+    appearance: none;
+    display: block;
+    width: 100%;
+    height: 22px;
+    margin: 0;
+    border-radius: $radius-sm;
+    background: transparent;
+    cursor: pointer;
+
+    &::-webkit-slider-runnable-track {
+      height: 4px;
+      border-radius: 999px;
+      background: linear-gradient(
+        to right,
+        $text-secondary var(--opacity-fill),
+        $border-color var(--opacity-fill)
+      );
+    }
+
+    &::-webkit-slider-thumb {
+      appearance: none;
+      width: 12px;
+      height: 12px;
+      margin-top: -4px;
+      border: 1px solid $bg-elevated;
+      border-radius: 50%;
+      background: $text-primary;
+      box-shadow: 0 0 0 1px $text-secondary;
+    }
+  }
+
+  &__reset:focus-visible,
+  &__slider:focus-visible {
+    outline: 2px solid $text-secondary;
+    outline-offset: 2px;
+  }
+
+  &__reset:disabled,
+  &__slider:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
   }
 }
 

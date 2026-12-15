@@ -20,6 +20,7 @@ import {
   parseQuickAddCommittedEvent,
   parseQuickAddSubmitResult,
   parseSettingsData,
+  parseWindowOpacity,
   parseTask,
   parseTasks,
   parseUpdateStatusData
@@ -43,7 +44,8 @@ import {
   parseNotifyPomodoroCompletedRequest,
   parseSetAutoCleanupRequest,
   parseSetPomodoroFocusDurationRequest,
-  parseSetPomodoroActiveSessionRequest
+  parseSetPomodoroActiveSessionRequest,
+  parseSetWindowOpacityRequest
 } from '../shared/contracts/settings'
 import { expectBoolean, expectInteger, expectString, parseVoid } from '../shared/contracts/utils'
 
@@ -98,6 +100,7 @@ const api = {
     close: () => ipcRenderer.send('window:close'),
     hideToTray: () => ipcRenderer.send('window:hide-to-tray'),
     quit: () => ipcRenderer.send('window:quit'),
+    getAlwaysOnTop: () => invokeWithResponse('window:get-always-on-top', expectBoolean),
     toggleAlwaysOnTop: () => ipcRenderer.send('window:toggle-always-on-top'),
     toggleMaximize: () => ipcRenderer.send('window:toggle-maximize'),
     resizeQuickAddWindow: (height: number) =>
@@ -285,6 +288,19 @@ const api = {
           parseBooleanSetting(enabled, 'settings:set-close-to-tray.request')
         )
         .then((value) => expectBoolean(value, 'settings:set-close-to-tray.response')),
+    previewWindowOpacity: (opacity: number) =>
+      invokeVoidWithPayload(
+        'settings:preview-window-opacity',
+        opacity,
+        parseSetWindowOpacityRequest
+      ),
+    setWindowOpacity: (opacity: number) =>
+      invokeWithPayload(
+        'settings:set-window-opacity',
+        opacity,
+        parseSetWindowOpacityRequest,
+        parseWindowOpacity
+      ),
     setAutoCleanup: (config: { enabled: boolean; days: number }) =>
       invokeWithPayload(
         'settings:set-auto-cleanup',

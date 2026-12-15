@@ -119,6 +119,7 @@ export interface PomodoroData {
 export interface SettingsData {
   autoLaunch: boolean
   closeToTray: boolean
+  windowOpacity: number
   autoCleanup: AutoCleanupConfig
   pomodoro: PomodoroData
 }
